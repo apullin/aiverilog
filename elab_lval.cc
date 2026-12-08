@@ -639,8 +639,11 @@ bool PEIdent::elaborate_lval_net_bit_(Design*des,
 		  mux = 0;
 	      // The index is undefined and this is a packed array.
 	    } else if (prefix_indices.size()+2 <= reg->packed_dims().size()) {
-		  unsigned long lwid = reg->slice_width(prefix_indices.size() + 1);
-		  ivl_assert(*this, lwid > 0);
+		  long loff;
+		  unsigned long lwid;
+		    // Only the slice width is needed here. It is set even
+		    // when the (arbitrary) index is out of range.
+		  reg->sb_to_slice(prefix_indices, lsb, loff, lwid);
 		  if (warn_ob_select) {
 			cerr << get_fileline()
 			     << ": warning: L-value packed array select of "
@@ -681,14 +684,17 @@ bool PEIdent::elaborate_lval_net_bit_(Design*des,
 	    if (mux == 0) {
 		  long loff;
 		  unsigned long lwid;
-		  bool rcl = reg->sb_to_slice(prefix_indices, lsb, loff, lwid);
-		  if (!rcl) {
-			if (des->errors == 0) {
-			      cerr << get_fileline() << ": error: Index of "
-				   << reg->name() << " is out of range." << endl;
-			      des->errors += 1;
+		  if (!reg->sb_to_slice(prefix_indices, lsb, loff, lwid)) {
+			  // A write with an out of range index does nothing.
+			if (warn_ob_select) {
+			      cerr << get_fileline() << ": warning: "
+				   << "L-value packed array select of "
+				   << reg->name();
+			      if (reg->unpacked_dimensions() > 0) cerr << "[]";
+			      cerr << " is out of range and is ignored." << endl;
 			}
-			return false;
+			lv->set_part(new NetEConst(verinum(verinum::Vx)), lwid);
+			return true;
 		  }
 
 		  if ((reg->type()==NetNet::UNRESOLVED_WIRE) && !is_force) {
