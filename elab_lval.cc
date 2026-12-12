@@ -1756,13 +1756,6 @@ NetAssign_* PEIdent::elaborate_lval_net_class_member_(Design*des, NetScope*scope
 	      // type. We may wind up iterating, and need the proper
 	      // class type.
 	    class_type = dynamic_cast<const netclass_t*>(ptype);
-	    if (!member_path.empty() && class_type == 0) {
-		  cerr << get_fileline() << ": error: Property " << method_name
-		       << " does not have a member named "
-		       << member_path.front().name << "." << endl;
-		  des->errors += 1;
-		  return 0;
-	    }
 
 	    if (!member_path.empty()
 		&& dynamic_cast<const netvirtual_interface_t*>(ptype)) {

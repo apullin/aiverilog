@@ -162,19 +162,19 @@ void pform_class_events(const struct vlltype&loc,
 			property_qualifier_t property_qual,
 			list<pform_ident_t>*names)
 {
+      auto*decls = new list<decl_assignment_t*>;
       for (const pform_ident_t&name : *names) {
-	    decl_assignment_t decl;
-	    decl.name = name;
-	    FILE_NAME(&decl, loc);
-	    list<decl_assignment_t*> decls (1, &decl);
-
-	    event_type_t*type = new event_type_t;
-	    FILE_NAME(type, loc);
-
-	    pform_class_property(loc, property_qual, type, &decls);
+	    auto*decl = new decl_assignment_t;
+	    decl->name = name;
+	    FILE_NAME(decl, loc);
+	    decls->push_back(decl);
       }
-
       delete names;
+
+      event_type_t*type = new event_type_t;
+      FILE_NAME(type, loc);
+
+      pform_class_property(loc, property_qual, type, decls);
 }
 
 /*

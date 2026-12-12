@@ -4103,10 +4103,10 @@ NetProc* PAssignNB::elaborate(Design*des, NetScope*scope) const
 		  delete lv;
 		  return 0;
 	    }
-	    if (cur->nest() || cur->get_property_idx() >= 0
-		|| (cur->sig() && cur->sig()->class_type())) {
+	    if ((cur->nest() || cur->get_property_idx() >= 0)
+		&& (!cur->net_type() || cur->net_type()->base_type() != IVL_VT_CLASS)) {
 		  cerr << get_fileline() << ": sorry: Non-blocking assignments "
-			  "to class handles or properties are not yet supported." << endl;
+			  "to class properties are not yet supported." << endl;
 		  des->errors += 1;
 		  delete lv;
 		  return 0;
