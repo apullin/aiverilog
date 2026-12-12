@@ -1590,6 +1590,17 @@ NetExpr* PEBinary::elaborate_expr(Design*des, NetScope*scope,
 	    return 0;
       }
 
+      if (is_whole_unpacked_array_expr(lp) || is_whole_unpacked_array_expr(rp)) {
+	    cerr << get_fileline() << ": error: an unpacked array cannot be "
+		    "used as an operand of this operator." << endl;
+	    cerr << get_fileline() << ":      : use an element, .size(), or a "
+		    "reduction method to get a scalar value." << endl;
+	    des->errors += 1;
+	    delete lp;
+	    delete rp;
+	    return 0;
+      }
+
       return elaborate_expr_base_(des, lp, rp, expr_wid);
 }
 
@@ -2500,8 +2511,8 @@ NetExpr*PEBLogic::elaborate_expr(Design*des, NetScope*scope,
 	    return 0;
       }
 
-      lp = condition_reduce(lp);
-      rp = condition_reduce(rp);
+      lp = condition_reduce(des, lp);
+      rp = condition_reduce(des, rp);
 
       NetExpr*tmp = new NetEBLogic(op_, lp, rp);
       tmp->set_line(*this);
@@ -2690,6 +2701,17 @@ NetExpr*PEBLeftWidth::elaborate_expr(Design*des, NetScope*scope,
       NetExpr*lp =  left_->elaborate_expr(des, scope, expr_wid, flags);
       NetExpr*rp = right_->elaborate_expr(des, scope, r_width,  flags);
       if (lp == 0 || rp == 0) {
+	    delete lp;
+	    delete rp;
+	    return 0;
+      }
+
+      if (is_whole_unpacked_array_expr(lp) || is_whole_unpacked_array_expr(rp)) {
+	    cerr << get_fileline() << ": error: an unpacked array cannot be "
+		    "used as an operand of this operator." << endl;
+	    cerr << get_fileline() << ":      : use an element, .size(), or a "
+		    "reduction method to get a scalar value." << endl;
+	    des->errors += 1;
 	    delete lp;
 	    delete rp;
 	    return 0;
@@ -5241,6 +5263,14 @@ NetExpr* PEIdent::elaborate_expr_class_field_(Design*des, NetScope*scope,
 			ivl_assert(*this, use_index.msb != 0);
 			dollar_queue_scope queue_scope(sr.net, pidx, is_queue);
 			canon_index = elab_and_eval(des, scope, use_index.msb, -1, false);
+			if (canon_index && is_whole_unpacked_array_expr(canon_index)) {
+			      cerr << get_fileline() << ": error: An array index "
+				      "cannot be an unpacked array." << endl;
+			      cerr << get_fileline() << ":      : use an element "
+				      "of the array as the index." << endl;
+			      des->errors++;
+			      return nullptr;
+			}
 		  }
 		  if (idx_list->size() > 1) {
 			const netvector_t*vtype =
@@ -7825,6 +7855,18 @@ NetExpr* PEConcat::elaborate_expr(Design*des, NetScope*scope,
 	    if (ex == 0) continue;
 
 	    ex->set_line(*parms_[idx]);
+
+	    if (is_whole_unpacked_array_expr(ex)) {
+		  cerr << ex->get_fileline() << ": error: an unpacked array "
+			  "cannot be used as a concatenation operand." << endl;
+		  cerr << ex->get_fileline() << ":      : use an element, "
+			  ".size(), or a reduction method to get a scalar value."
+		       << endl;
+		  des->errors += 1;
+		  parm_errors += 1;
+		  delete ex;
+		  continue;
+	    }
 
             eval_expr(ex, -1);
 
@@ -11480,6 +11522,16 @@ NetExpr* PEIdent::elaborate_expr_net_bit_(Design*des, NetScope*scope,
 	    else cerr << "string";
 	    cerr << " value." << endl;
 	    des->errors += 1;
+	    return 0;
+      }
+
+      if (is_whole_unpacked_array_expr(mux)) {
+	    cerr << get_fileline() << ": error: An array index cannot be "
+		    "an unpacked array." << endl;
+	    cerr << get_fileline() << ":      : use an element of the array "
+		    "as the index." << endl;
+	    des->errors += 1;
+	    delete mux;
 	    return 0;
       }
 
