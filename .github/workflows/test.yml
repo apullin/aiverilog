@@ -18,7 +18,7 @@ jobs:
         os: ['15', '26']
         libvvp: [true]
         suffix: [true]
-    runs-on: macos-${{ matrix.os }}
+    runs-on: macos-${{ matrix.os }}-intel
     name: 🍏 macOS ${{ matrix.os }}${{ matrix.libvvp && ' +libvvp' || '' }}${{ matrix.suffix && ' +suffix' || '' }}
     steps:
 
@@ -30,11 +30,11 @@ jobs:
         HOMEBREW_NO_INSTALL_CLEANUP: 1
         HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
       run: |
-        brew install bison llvm@21
+        brew install bison
 
     - name: Build, check and install
       run: |
-        export PATH="$(brew --prefix bison)/bin:$PATH"
+        export PATH="/usr/local/opt/bison/bin:$PATH"
         CONFIG_OPTS="--enable-libveriuser"
         if [ "${{ matrix.libvvp }}" = "true" ]; then
             CONFIG_OPTS="$CONFIG_OPTS --enable-libvvp"
@@ -44,8 +44,6 @@ jobs:
         fi
         autoconf
         ./configure $CONFIG_OPTS
-        grep -E '^CC = .*/llvm@21/bin/clang( |$)' Makefile
-        grep -E '^CXX = .*/llvm@21/bin/clang\+\+( |$)' Makefile
         make -j$(nproc) check
         sudo make install
 
