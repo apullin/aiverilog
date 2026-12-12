@@ -190,7 +190,7 @@ static PLI_INT32 atoi_calltf(ICARUS_VPI_CONST PLI_BYTE8*name)
       vpi_get_value(arg, &value);
       const char*bufp = value.value.str;
       while (bufp && *bufp) {
-	    if (isdigit((int)*bufp)) {
+	    if (isdigit((unsigned char)*bufp)) {
 		  res = (res * 10) + (*bufp - '0');
 		  bufp += 1;
 	    } else if (*bufp == '_') {
@@ -249,7 +249,7 @@ static PLI_INT32 atohex_calltf(ICARUS_VPI_CONST PLI_BYTE8*name)
 		case 'd': case 'D':
 		case 'e': case 'E':
 		case 'f': case 'F':
-		  res = (res * 16) + (toupper((int)*bufp) - 'A' + 10);
+		  res = (res * 16) + (toupper((unsigned char)*bufp) - 'A' + 10);
 		  bufp += 1;
 		  break;
 		case '_':
@@ -411,8 +411,8 @@ static PLI_INT32 toupperlower_calltf(ICARUS_VPI_CONST PLI_BYTE8*name)
       vpi_get_value(arg, &value);
 
       for (size_t i = 0; value.value.str[i]; i++)
-	    value.value.str[i] = (name[0] == 'u') ? toupper(value.value.str[i])
-						  : tolower(value.value.str[i]);
+	    value.value.str[i] = (name[0] == 'u') ? toupper((unsigned char)value.value.str[i])
+						  : tolower((unsigned char)value.value.str[i]);
 
       vpi_put_value(callh, &value, 0, vpiNoDelay);
 

@@ -636,7 +636,7 @@ inline vvp_vector4_t::vvp_vector4_t(unsigned size__, unsigned long aval,
 inline vvp_vector4_t::~vvp_vector4_t()
 {
       if (size_ > BITS_PER_WORD) {
-	    free_block_((std::size_t(size_)+BITS_PER_WORD-1)/BITS_PER_WORD, abits_ptr_);
+	    free_block_(words_for_bits_(size_), abits_ptr_);
 	      // bbits_ptr_ actually points half-way into a
 	      // double-length array started at abits_ptr_
       }
@@ -679,10 +679,8 @@ inline vvp_vector4_t& vvp_vector4_t::operator= (const vvp_vector4_t&that)
 	// the same width, so replacing the block only adds allocator traffic.
       if (size_ > BITS_PER_WORD) {
 	    if (that.size_ > BITS_PER_WORD) {
-		  const unsigned old_words =
-			(size_ + BITS_PER_WORD - 1) / BITS_PER_WORD;
-		  const unsigned new_words =
-			(that.size_ + BITS_PER_WORD - 1) / BITS_PER_WORD;
+		  const unsigned old_words = words_for_bits_(size_);
+		  const unsigned new_words = words_for_bits_(that.size_);
 		  if (old_words == new_words) {
 			size_ = that.size_;
 			memcpy(abits_ptr_, that.abits_ptr_,
@@ -691,7 +689,7 @@ inline vvp_vector4_t& vvp_vector4_t::operator= (const vvp_vector4_t&that)
 			return *this;
 		  }
 	    }
-	    free_block_((size_+BITS_PER_WORD-1)/BITS_PER_WORD, abits_ptr_);
+	    free_block_(words_for_bits_(size_), abits_ptr_);
       }
 
       copy_from_(that);
@@ -718,7 +716,7 @@ inline vvp_vector4_t& vvp_vector4_t::operator= (vvp_vector4_t&&that) noexcept
 	    return *this;
 
       if (size_ > BITS_PER_WORD)
-	    free_block_((size_+BITS_PER_WORD-1)/BITS_PER_WORD, abits_ptr_);
+	    free_block_(words_for_bits_(size_), abits_ptr_);
 
       size_ = that.size_;
       if (size_ <= BITS_PER_WORD) {
@@ -744,10 +742,8 @@ inline void vvp_vector4_t::concat(const vvp_vector4_t&lsb)
 		  return;
 	    }
 
-	    const unsigned old_words =
-		  (size_ + BITS_PER_WORD - 1) / BITS_PER_WORD;
-	    const unsigned new_words =
-		  (new_size + BITS_PER_WORD - 1) / BITS_PER_WORD;
+	    const unsigned old_words = words_for_bits_(size_);
+	    const unsigned new_words = words_for_bits_(new_size);
 	      // When the allocation already has enough words, combine the
 	      // zero-extension, shift, and low-part insertion in one pass.
 	    if (old_words == new_words && lsb_size != 0) {

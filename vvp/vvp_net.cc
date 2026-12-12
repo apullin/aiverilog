@@ -882,7 +882,7 @@ vvp_vector4_t::vvp_vector4_t(const vvp_vector4_t&that,
       }
 
       if (wid > BITS_PER_WORD) {
-	    unsigned words = (std::size_t(wid) + BITS_PER_WORD - 1) / BITS_PER_WORD;
+	    unsigned words = words_for_bits_(wid);
 	    abits_ptr_ = alloc_block_(words);
 	    bbits_ptr_ = abits_ptr_ + words;
       } else {
@@ -900,7 +900,7 @@ vvp_vector4_t::vvp_vector4_t(const vvp_vector4_t&that,
 	    unsigned ptr = adr / BITS_PER_WORD;
 	    unsigned long off = adr % BITS_PER_WORD;
 	    if (off == 0) {
-		  unsigned words = (std::size_t(wid) + BITS_PER_WORD - 1) / BITS_PER_WORD;
+		  unsigned words = words_for_bits_(wid);
 		  memcpy(abits_ptr_, that.abits_ptr_ + ptr,
 			 words * sizeof(unsigned long));
 		  memcpy(bbits_ptr_, that.bbits_ptr_ + ptr,
@@ -1597,7 +1597,7 @@ void vvp_vector4_t::shiftl(unsigned shift)
 	    return;
       }
 
-      const unsigned words = (size_ + BITS_PER_WORD - 1) / BITS_PER_WORD;
+      const unsigned words = words_for_bits_(size_);
       const unsigned word_shift = shift / BITS_PER_WORD;
       const unsigned bit_shift = shift % BITS_PER_WORD;
 
@@ -2680,7 +2680,7 @@ void vvp_vector2_t::clear_unused_bits_()
       if (tail_bits == 0)
 	    return;
 
-      const unsigned words = (wid_ + BITS_PER_WORD-1) / BITS_PER_WORD;
+      const unsigned words = words_for_bits_(wid_);
       vec_[words-1] &= -1UL >> (BITS_PER_WORD-tail_bits);
 }
 
