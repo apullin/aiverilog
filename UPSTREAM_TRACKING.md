@@ -9,7 +9,7 @@ and reviewed reports for which the fork deliberately carries no patch.
 Last reconciled: 2026-12-12
 
 - Latest upstream commit integrated at this checkpoint:
-  [`61b856fe4`](https://github.com/steveicarus/iverilog/commit/61b856fe4).
+  [`8e688c340`](https://github.com/steveicarus/iverilog/commit/8e688c340).
 - Latest fork change before this ledger update:
   [`514676d34`](https://github.com/apullin/aiverilog/commit/514676d34).
 - `Landed` means that Aiverilog intentionally retains a fork delta.
@@ -81,7 +81,7 @@ explicit pre- and post-merge reconciliation commits:
 - [`147e50f4e`](https://github.com/apullin/aiverilog/commit/147e50f4e): unwind `ivl_scope_is_disable_target` ([`50b564f05`](https://github.com/apullin/aiverilog/commit/50b564f05)) in favor of [upstream PR #1791](https://github.com/steveicarus/iverilog/pull/1791) (`%jmp/flow` and automatic locals in static sequential blocks), retaining `br_gh1016.v`.
 - [`df4075908`](https://github.com/apullin/aiverilog/commit/df4075908), [`42d4ffac8`](https://github.com/apullin/aiverilog/commit/42d4ffac8), [`20ecb6fc7`](https://github.com/apullin/aiverilog/commit/20ecb6fc7), and [`d4ab904b3`](https://github.com/apullin/aiverilog/commit/d4ab904b3): reconcile `-gno-specify` `$setuphold` delayed bit-selects ([#206](https://github.com/apullin/aiverilog/issues/206) vs [PR #1875](https://github.com/steveicarus/iverilog/pull/1875)), queue vs dynamic-array event diagnostics ([#40](https://github.com/apullin/aiverilog/issues/40)/[#470](https://github.com/steveicarus/iverilog/issues/470) vs [PR #1808](https://github.com/steveicarus/iverilog/pull/1808)), unpacked-slice probe and struct-pattern error recovery ([PR #187](https://github.com/apullin/aiverilog/pull/187) vs [PRs #1821](https://github.com/steveicarus/iverilog/pull/1821), [#1855](https://github.com/steveicarus/iverilog/pull/1855)), and UBSan-clean unsigned accumulation in VPI `string.ato*` ([`2293e1e13`](https://github.com/steveicarus/iverilog/commit/2293e1e13)).
 
-The sixth sync on 2026-12-12 merged 245 upstream commits (`414136033..61b856fe4`)
+The sixth sync on 2026-12-12 merged 253 upstream commits (`414136033..8e688c340`)
 via [`13cf05fc5`](https://github.com/apullin/aiverilog/commit/13cf05fc5) with
 explicit pre- and post-merge reconciliation commits:
 - [`2e9722da9`](https://github.com/apullin/aiverilog/commit/2e9722da9): unwind fork `ivl_signal_unpacked_msb`/`lsb` in favor of [upstream PR #1899](https://github.com/steveicarus/iverilog/pull/1899) ([`1eeb5b84e`](https://github.com/steveicarus/iverilog/commit/1eeb5b84e)) for [#1574](https://github.com/steveicarus/iverilog/issues/1574), retaining `IVL_VT_STRING` and 4-state-to-2-state `%cast2` array copies plus `br_gh1574_fork.v`.
