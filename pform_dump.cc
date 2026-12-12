@@ -436,6 +436,14 @@ void PEConcat::dump(ostream&out) const
       if (repeat_) out << "}";
 }
 
+void PEStreamingConcat::dump(ostream&out) const
+{
+      out << "{" << (reverse_ ? "<<" : ">>");
+      if (slice_)
+	    out << " " << *slice_ << " ";
+      out << "{" << parms_ << "}}";
+}
+
 void PECallFunction::dump(ostream &out) const
 {
       if (peek_chain_prefix()) {
@@ -1400,7 +1408,7 @@ void PSpecPath::dump(std::ostream&out, unsigned ind) const
 
       for (unsigned idx = 0 ;  idx < src.size() ;  idx += 1) {
 	    if (idx > 0) out << ", ";
-	    assert(src[idx]);
+	    assert(!src[idx].empty());
 	    out << src[idx];
       }
 
@@ -1414,7 +1422,7 @@ void PSpecPath::dump(std::ostream&out, unsigned ind) const
 
       for (unsigned idx = 0 ; idx < dst.size() ;  idx += 1) {
 	    if (idx > 0) out << ", ";
-	    assert(dst[idx]);
+	    assert(!dst[idx].empty());
 	    out << dst[idx];
       }
 

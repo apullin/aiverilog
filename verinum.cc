@@ -497,7 +497,6 @@ bool verinum::convert_long(long&val, bool warn) const
       if (nbits_ == 0) return true;
       if (!is_defined()) return false;
 
-      unsigned long uval = 0;
       unsigned diag_top = 0;
 
       unsigned top = nbits_;
@@ -508,11 +507,9 @@ bool verinum::convert_long(long&val, bool warn) const
       int lost_bits=0;
 
       if (has_sign_ && (bits_[nbits_-1] == V1)) {
-	    uval = ~0UL;
-	    unsigned long mask = ~1UL;
+	    val = -1;
 	    for (unsigned idx = 0 ;  idx < top ;  idx += 1) {
-		  if (bits_[idx] == V0) uval &= mask;
-		  mask = (mask << 1) | 1UL;
+		  if (bits_[idx] == V0) val &= ~static_cast<long>(1UL << idx);
 	    }
 	    if (diag_top) {
 		  for (unsigned idx = top; idx < diag_top; idx += 1) {
@@ -520,9 +517,8 @@ bool verinum::convert_long(long&val, bool warn) const
 		  }
 	    }
       } else {
-	    unsigned long mask = 1;
-	    for (unsigned idx = 0 ;  idx < top ;  idx += 1, mask <<= 1) {
-		  if (bits_[idx] == V1) uval |= mask;
+	    for (unsigned idx = 0 ;  idx < top ;  idx += 1) {
+		  if (bits_[idx] == V1) val |= static_cast<long>(1UL << idx);
 	    }
 	    if (diag_top) {
 		  for (unsigned idx = top; idx < diag_top; idx += 1) {
@@ -531,7 +527,6 @@ bool verinum::convert_long(long&val, bool warn) const
 	    }
       }
 
-      val = static_cast<long>(uval);
       if (lost_bits && warn) {
 	    cerr << "warning: verinum::as_long() truncated " << diag_top
 		 << " bits to " << IVLLBITS << ", returns " << val << endl;

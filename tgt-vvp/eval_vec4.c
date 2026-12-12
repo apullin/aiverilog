@@ -125,13 +125,18 @@ static void draw_binary_vec4_arith(ivl_expr_t expr)
       int signed_flag = (ivl_expr_signed(le) || is_power_op) && ivl_expr_signed(re) ? 1 : 0;
       const char*signed_string = signed_flag? "/s" : "";
 
+	/* %pow/s also reads the base as signed. If the base is unsigned,
+	   zero-extend it by one bit so that it keeps its value, and drop
+	   that bit from the result. */
+      unsigned base_pad = (is_power_op && signed_flag && !ivl_expr_signed(le)) ? 1 : 0;
+
 	/* All the arithmetic operations handled here (except for the power
 	   operation) require that the operands (and the result) be the same
 	   width. We further assume that the core has not given us an operand
 	   wider then the expression width. So pad operands as needed. */
       draw_eval_vec4(le);
-      if (lwid != ewid) {
-	    fprintf(vvp_out, "    %%pad/%c %u;\n", ivl_expr_signed(le)? 's' : 'u', ewid);
+      if (lwid != ewid + base_pad) {
+	    fprintf(vvp_out, "    %%pad/%c %u;\n", ivl_expr_signed(le)? 's' : 'u', ewid + base_pad);
       }
 
 	/* Special case: If the re expression can be collected into an
@@ -177,6 +182,8 @@ static void draw_binary_vec4_arith(ivl_expr_t expr)
 	    break;
 	  case 'p':
 	    fprintf(vvp_out, "    %%pow%s;\n", signed_string);
+	    if (base_pad)
+		  fprintf(vvp_out, "    %%pad/u %u;\n", ewid);
 	    break;
 
 	  default:
@@ -923,6 +930,9 @@ static void draw_sfunc_vec4(ivl_expr_t expr)
 	    return;
       }
 
+      if (draw_vif_load(expr))
+	    return;
+
 	/* find*_with has four parameters and is lowered in eval_object.c */
       if (parm_count == 4 &&
 	  strncmp(ivl_expr_name(expr), "$ivl_queue_method$",
@@ -944,46 +954,36 @@ static void draw_sfunc_vec4(ivl_expr_t expr)
       }
 
       if ((strcmp(ivl_expr_name(expr), "$ivl_uparr_method$sum") == 0 ||
-	   strcmp(ivl_expr_name(expr), "$ivl_uparr_method$product") == 0) &&
+	   strcmp(ivl_expr_name(expr), "$ivl_uparr_method$product") == 0 ||
+	   strcmp(ivl_expr_name(expr), "$ivl_uparr_method$and") == 0 ||
+	   strcmp(ivl_expr_name(expr), "$ivl_uparr_method$or") == 0 ||
+	   strcmp(ivl_expr_name(expr), "$ivl_uparr_method$xor") == 0) &&
 	  parm_count == 1) {
 	    ivl_expr_t arg = ivl_expr_parm(expr, 0);
 	    unsigned wid = ivl_expr_width(expr);
-	    const char* op = strcmp(ivl_expr_name(expr), "$ivl_uparr_method$product") == 0
-			       ? "product"
-			       : "sum";
+	    const char* op;
+	    if (strcmp(ivl_expr_name(expr), "$ivl_uparr_method$sum") == 0)
+		  op = "sum";
+	    else if (strcmp(ivl_expr_name(expr), "$ivl_uparr_method$product") == 0)
+		  op = "product";
+	    else if (strcmp(ivl_expr_name(expr), "$ivl_uparr_method$and") == 0)
+		  op = "and";
+	    else if (strcmp(ivl_expr_name(expr), "$ivl_uparr_method$or") == 0)
+		  op = "or";
+	    else
+		  op = "xor";
+
 	    if (ivl_expr_type(arg) == IVL_EX_PROPERTY) {
 		  ivl_signal_t clas = ivl_expr_signal(arg);
 		  unsigned pidx = ivl_expr_property_idx(arg);
 		  fprintf(vvp_out, "    %%load/obj v%p_0;\n", clas);
-		  fprintf(vvp_out, "    %%uparr/%s/prop/v %u, %u;\n", op, pidx, wid);
-		  fprintf(vvp_out, "    %%pop/obj 1, 0;\n");
-		  return;
+		  fprintf(vvp_out, "    %%prop/obj %u, 0;\n", pidx);
+		  fprintf(vvp_out, "    %%pop/obj 1, 1;\n");
+	    } else {
+		  assert(ivl_expr_type(arg) == IVL_EX_SIGNAL);
+		  fprintf(vvp_out, "    %%uparr/load/net v%p_0;\n", ivl_expr_signal(arg));
 	    }
-	    assert(ivl_expr_type(arg) == IVL_EX_SIGNAL);
-	    fprintf(vvp_out, "    %%uparr/%s/v v%p_0, %u;\n",
-	            op, ivl_expr_signal(arg), wid);
-	    return;
-      }
-
-      if ((strcmp(ivl_expr_name(expr), "$ivl_uparr_method$and") == 0 ||
-           strcmp(ivl_expr_name(expr), "$ivl_uparr_method$or") == 0 ||
-           strcmp(ivl_expr_name(expr), "$ivl_uparr_method$xor") == 0) &&
-	  parm_count == 1) {
-	    ivl_expr_t arg = ivl_expr_parm(expr, 0);
-	    unsigned wid = ivl_expr_width(expr);
-	    const char* op = strcmp(ivl_expr_name(expr), "$ivl_uparr_method$and") == 0 ?
-	                     "and" :
-	                     strcmp(ivl_expr_name(expr), "$ivl_uparr_method$or") == 0 ?
-			     "or" : "xor";
-	    if (ivl_expr_type(arg) == IVL_EX_PROPERTY) {
-		  fprintf(stderr, "%s:%u: Sorry: No support for '%s' from a class.\n",
-		          ivl_expr_file(expr), ivl_expr_lineno(expr), op);
-		  vvp_errors += 1;
-		  return;
-	    }
-	    assert(ivl_expr_type(arg) == IVL_EX_SIGNAL);
-	    fprintf(vvp_out, "    %%uparr/%s/v v%p_0, %u;\n",
-	            op, ivl_expr_signal(arg), wid);
+	    fprintf(vvp_out, "    %%uparr/%s/obj/v %u;\n", op, wid);
 	    return;
       }
 
@@ -1068,8 +1068,25 @@ static void draw_unary_inc_dec(ivl_expr_t sub, bool incr, bool pre)
 {
       ivl_signal_t sig = 0;
       unsigned wid = 0;
+      bool is_prop = false;
 
       switch (ivl_expr_type(sub)) {
+	  case IVL_EX_PROPERTY:
+	      /* An element of a queue or dynamic array property carries
+		 its index in oper1; the store below has no such form. */
+	    if (ivl_expr_oper1(sub)) {
+		  fprintf(stderr, "%s:%u: sorry: ++ and -- are not yet "
+			  "supported on an element of a class property "
+			  "array or queue.\n",
+			  ivl_expr_file(sub), ivl_expr_lineno(sub));
+		  vvp_errors += 1;
+		  return;
+	    }
+	    sig = ivl_expr_signal(sub);
+	    wid = ivl_expr_width(sub);
+	    is_prop = true;
+	    break;
+
 	  case IVL_EX_SELECT: {
 		ivl_expr_t e1 = ivl_expr_oper1(sub);
 		sig = ivl_expr_signal(e1);
@@ -1133,7 +1150,13 @@ static void draw_unary_inc_dec(ivl_expr_t sub, bool incr, bool pre)
 	    fprintf(vvp_out, "    %si 1, 0, %u;\n", cmd, wid);
       }
 
-      if (signal_is_return_value(sig)) {
+      if (is_prop) {
+	      /* Store the updated value back into the class property. */
+	    fprintf(vvp_out, "    %%load/obj v%p_0;\n", sig);
+	    fprintf(vvp_out, "    %%store/prop/v %u, %u;\n",
+		    ivl_expr_property_idx(sub), wid);
+	    fprintf(vvp_out, "    %%pop/obj 1, 0;\n");
+      } else if (signal_is_return_value(sig)) {
 	    fprintf(vvp_out, "    %%ret/vec4 0, 0, %u;\n", wid);
       } else {
 	    fprintf(vvp_out, "    %%store/vec4 v%p_0, 0, %u;\n", sig, wid);

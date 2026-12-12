@@ -214,6 +214,10 @@ extern struct dll_target dll_target_obj;
  */
 
 struct ivl_delaypath_s {
+      ivl_signal_t selected_source;
+      ivl_signal_t scalar_source;
+      bool dst_selected;
+      int src_index, dst_index;
       std::string sdf_condition;
       std::string sdf_condition_text;
       ivl_scope_t scope;
@@ -540,6 +544,7 @@ struct ivl_net_const_s {
  * represented structurally by instances of this object.
  */
 struct ivl_net_logic_s {
+      ivl_signal_t timing_source = nullptr;
       ivl_logic_t type_;
       unsigned width_;
       unsigned is_cassign;
@@ -782,9 +787,11 @@ struct ivl_signal_s {
       unsigned array_dimensions_ : 8;
       unsigned array_addr_swapped : 1;
 
-	/* These encode the declared packed and unpacked dimensions for
-	   the signal, in case they are needed by the run-time */
+	/* These encode the declared packed dimensions for the
+	   signal, in case they are needed by the run-time */
       netranges_t packed_dims;
+
+	/* These encode the declared unpacked dimensions for the signal. */
       netranges_t unpacked_dims;
 
       perm_string name_;
@@ -830,6 +837,8 @@ struct ivl_setup_s {
       ivl_signal_t reference, data, notifier;
       ivl_signal_t reference_condition, data_condition;
       ivl_tchk_cond_t reference_condition_kind, data_condition_kind;
+      bool data_selected;
+      int data_index;
       int reference_edge, data_edge;
       double limit;
       perm_string file;
@@ -842,6 +851,8 @@ struct ivl_hold_s {
       ivl_signal_t reference, data, notifier;
       ivl_signal_t reference_condition, data_condition;
       ivl_tchk_cond_t reference_condition_kind, data_condition_kind;
+      bool data_selected;
+      int data_index;
       int reference_edge, data_edge;
       double limit;
       perm_string file;
@@ -874,7 +885,9 @@ struct ivl_removal_s {
 
 /* Typed combined RECREM check, normalized reference/data roles. */
 struct ivl_recrem_s {
+      ivl_signal_t delayed_reference, delayed_data;
       ivl_scope_t scope;
+      ivl_timing_gate_t timestamp_gate, timecheck_gate;
       ivl_signal_t reference, data, notifier;
       ivl_signal_t reference_condition, data_condition;
       ivl_tchk_cond_t reference_condition_kind, data_condition_kind;
@@ -886,7 +899,9 @@ struct ivl_recrem_s {
 
 /* Typed combined SETUPHOLD check, normalized reference/data roles. */
 struct ivl_setuphold_s {
+      ivl_signal_t delayed_reference, delayed_data;
       ivl_scope_t scope;
+      ivl_timing_gate_t timestamp_gate, timecheck_gate;
       ivl_signal_t reference, data, notifier;
       ivl_signal_t reference_condition, data_condition;
       ivl_tchk_cond_t reference_condition_kind, data_condition_kind;

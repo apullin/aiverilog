@@ -24,6 +24,7 @@
 # include  "PPackage.h"
 # include  "netlist.h"
 # include  "netmisc.h"
+# include  "netscalar.h"
 # include  "netstruct.h"
 # include  "netvector.h"
 # include  "compiler.h"
@@ -180,6 +181,14 @@ NetNet* PEConcat::elaborate_bi_net(Design*des, NetScope*scope,
                                    bool var_allowed_in_sv) const
 {
       return elaborate_lnet_common_(des, scope, true, var_allowed_in_sv);
+}
+
+NetNet* PEStreamingConcat::elaborate_lnet(Design*des, NetScope*, bool) const
+{
+      cerr << get_fileline() << ": sorry: Streaming concatenation not "
+	   << "supported in l-values." << endl;
+      des->errors += 1;
+      return 0;
 }
 
 bool PEConcat::is_collapsible_net(Design*des, NetScope*scope,
@@ -569,6 +578,15 @@ NetNet* PEIdent::elaborate_lnet_common_(Design*des, NetScope*scope,
 
       if (!check_interface_modport_access(this, des, sr, true))
 	    return 0;
+
+      if (dynamic_cast<const netvirtual_interface_t*>(sig->net_type())
+	  && !member_path.empty()) {
+	    cerr << get_fileline() << ": error: A member of a virtual"
+		 << " interface cannot be driven by a continuous assignment"
+		 << " or a port connection (IEEE1800-2017 25.9)." << endl;
+	    des->errors += 1;
+	    return 0;
+      }
 
       if (debug_elaborate) {
 	    cerr << get_fileline() << ": " << __func__ << ": "

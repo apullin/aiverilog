@@ -191,7 +191,7 @@ static PLI_INT32 atoi_calltf(ICARUS_VPI_CONST PLI_BYTE8*name)
       const char*bufp = value.value.str;
       while (bufp && *bufp) {
 	    if (isdigit((unsigned char)*bufp)) {
-		  res = (res * 10u) + (PLI_UINT32)(*bufp - '0');
+		  res = (res * 10) + (*bufp - '0');
 		  bufp += 1;
 	    } else if (*bufp == '_') {
 		  bufp += 1;
@@ -240,7 +240,7 @@ static PLI_INT32 atohex_calltf(ICARUS_VPI_CONST PLI_BYTE8*name)
 		case '7':
 		case '8':
 		case '9':
-		  res = (res * 16u) + (PLI_UINT32)(*bufp - '0');
+		  res = (res * 16) + (*bufp - '0');
 		  bufp += 1;
 		  break;
 		case 'a': case 'A':
@@ -249,7 +249,7 @@ static PLI_INT32 atohex_calltf(ICARUS_VPI_CONST PLI_BYTE8*name)
 		case 'd': case 'D':
 		case 'e': case 'E':
 		case 'f': case 'F':
-		  res = (res * 16u) + (PLI_UINT32)(toupper((unsigned char)*bufp) - 'A' + 10);
+		  res = (res * 16) + (toupper((unsigned char)*bufp) - 'A' + 10);
 		  bufp += 1;
 		  break;
 		case '_':
@@ -300,7 +300,7 @@ static PLI_INT32 atooct_calltf(ICARUS_VPI_CONST PLI_BYTE8*name)
 		case '6':
 		case '7':
 		case '8':
-		  res = (res * 8u) + (PLI_UINT32)(*bufp - '0');
+		  res = (res * 8) + (*bufp - '0');
 		  bufp += 1;
 		  break;
 		case '_':
@@ -344,7 +344,7 @@ static PLI_INT32 atobin_calltf(ICARUS_VPI_CONST PLI_BYTE8*name)
 	    switch (*bufp) {
 		case '0':
 		case '1':
-		  res = (res * 2u) + (PLI_UINT32)(*bufp - '0');
+		  res = (res * 2) + (*bufp - '0');
 		  bufp += 1;
 		  break;
 		case '_':
@@ -410,10 +410,9 @@ static PLI_INT32 toupperlower_calltf(ICARUS_VPI_CONST PLI_BYTE8*name)
       value.format = vpiStringVal;
       vpi_get_value(arg, &value);
 
-      for (size_t i = 0; value.value.str[i]; i++) {
-	    unsigned char ch = (unsigned char)value.value.str[i];
-	    value.value.str[i] = (name[0] == 'u') ? toupper(ch) : tolower(ch);
-      }
+      for (size_t i = 0; value.value.str[i]; i++)
+	    value.value.str[i] = (name[0] == 'u') ? toupper((unsigned char)value.value.str[i])
+						  : tolower((unsigned char)value.value.str[i]);
 
       vpi_put_value(callh, &value, 0, vpiNoDelay);
 

@@ -1,59 +1,92 @@
-// Regression test for upstream #1574 (part 2):
-// Procedural copy between unpacked arrays with opposite index directions
-// (1-D, 2-D, string arrays, and subroutine input arguments) must copy
-// elements in left-to-right order per IEEE 1800-2023 7.6.
-module top;
-  logic [7:0] a[1:0];
-  logic [7:0] b[0:1];
-  wire  [7:0] wc[0:1];
+// Check that a procedural copy of a whole unpacked array assigns the
+// elements in left-to-right order, also when the dimensions of the source
+// and the destination array are declared in opposite directions.
 
-  int m_src[1:0][0:2];
-  int m_dst[0:1][2:0];
+module test;
 
-  string s_src[1:0];
-  string s_dst[0:1];
+logic [3:0] a[1:0];
+logic [3:0] b[0:1];
+logic [3:0] c[1:0];
+logic [3:0] d[-1:1];
+logic [3:0] e[6:4];
+logic [3:0] m[1:0][0:2];
+logic [3:0] n[0:1][0:2];
+logic [3:0] p[0:1][2:0];
+real ra[2:0];
+real rb[0:2];
 
-  assign wc = a;
+reg failed = 0;
 
-  function automatic int first_of(input logic [7:0] p[0:1]);
-    return p[0];
-  endfunction
+function automatic logic [3:0] f_first(input logic [3:0] x[0:1]);
+  return x[0];
+endfunction
 
-  initial begin
-    a[1] = 8'h11;
-    a[0] = 8'h22;
-    #1;
-    b = a;
-    if (b[0] !== 8'h11 || b[1] !== 8'h22 || b[0] !== wc[0] || b[1] !== wc[1]) begin
-      $display("FAILED 1D: b[0]=%h b[1]=%h wc[0]=%h wc[1]=%h",
-               b[0], b[1], wc[0], wc[1]);
-      $finish;
-    end
+task automatic t_first(input logic [3:0] x[0:1], output logic [3:0] y);
+  y = x[0];
+endtask
 
-    if (first_of(a) !== 8'h11) begin
-      $display("FAILED func arg: got %h", first_of(a));
-      $finish;
-    end
+logic [3:0] r;
 
-    m_src[1][0] = 10; m_src[1][1] = 11; m_src[1][2] = 12;
-    m_src[0][0] = 20; m_src[0][1] = 21; m_src[0][2] = 22;
-    m_dst = m_src;
-    if (m_dst[0][2] !== 10 || m_dst[0][1] !== 11 || m_dst[0][0] !== 12 ||
-        m_dst[1][2] !== 20 || m_dst[1][1] !== 21 || m_dst[1][0] !== 22) begin
-      $display("FAILED 2D: %0d %0d %0d | %0d %0d %0d",
-               m_dst[0][2], m_dst[0][1], m_dst[0][0],
-               m_dst[1][2], m_dst[1][1], m_dst[1][0]);
-      $finish;
-    end
+initial begin
+  a[1] = 4'd1;
+  a[0] = 4'd2;
 
-    s_src[1] = "left";
-    s_src[0] = "right";
-    s_dst = s_src;
-    if (s_dst[0] != "left" || s_dst[1] != "right") begin
-      $display("FAILED string: '%s' '%s'", s_dst[0], s_dst[1]);
-      $finish;
-    end
+  // Opposite directions: the leftmost elements are a[1] and b[0].
+  b = a;
+  $display("%0d %0d", b[0], b[1]);
+  if (b[0] !== 4'd1 || b[1] !== 4'd2) failed = 1;
 
+  // Same direction.
+  c = a;
+  $display("%0d %0d", c[1], c[0]);
+  if (c[1] !== 4'd1 || c[0] !== 4'd2) failed = 1;
+
+  // Ranges that do not start at zero.
+  d[-1] = 4'd3;
+  d[0] = 4'd4;
+  d[1] = 4'd5;
+  e = d;
+  $display("%0d %0d %0d", e[6], e[5], e[4]);
+  if (e[6] !== 4'd3 || e[5] !== 4'd4 || e[4] !== 4'd5) failed = 1;
+
+  // Real valued elements.
+  ra[2] = 1.5;
+  ra[1] = 2.5;
+  ra[0] = 3.5;
+  rb = ra;
+  $display("%0.1f %0.1f %0.1f", rb[0], rb[1], rb[2]);
+  if (rb[0] != 1.5 || rb[1] != 2.5 || rb[2] != 3.5) failed = 1;
+
+  // Each dimension is matched separately.
+  m[1][0] = 4'd1;
+  m[1][1] = 4'd2;
+  m[1][2] = 4'd3;
+  m[0][0] = 4'd4;
+  m[0][1] = 4'd5;
+  m[0][2] = 4'd6;
+  n = m;
+  $display("%0d %0d %0d %0d %0d %0d", n[0][0], n[0][1], n[0][2],
+                                      n[1][0], n[1][1], n[1][2]);
+  if (n[0][0] !== 4'd1 || n[0][1] !== 4'd2 || n[0][2] !== 4'd3 ||
+      n[1][0] !== 4'd4 || n[1][1] !== 4'd5 || n[1][2] !== 4'd6) failed = 1;
+  p = m;
+  $display("%0d %0d %0d %0d %0d %0d", p[0][2], p[0][1], p[0][0],
+                                      p[1][2], p[1][1], p[1][0]);
+  if (p[0][2] !== 4'd1 || p[0][1] !== 4'd2 || p[0][0] !== 4'd3 ||
+      p[1][2] !== 4'd4 || p[1][1] !== 4'd5 || p[1][0] !== 4'd6) failed = 1;
+
+  // Array arguments of functions and tasks are copied the same way.
+  r = f_first(a);
+  $display("%0d", r);
+  if (r !== 4'd1) failed = 1;
+  t_first(a, r);
+  $display("%0d", r);
+  if (r !== 4'd1) failed = 1;
+
+  if (failed)
+    $display("FAILED");
+  else
     $display("PASSED");
-  end
+end
+
 endmodule

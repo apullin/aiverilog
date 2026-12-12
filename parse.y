@@ -1366,7 +1366,7 @@ Module::port_t *module_declare_interface_port(const YYLTYPE&loc, char *type,
 %token K_timer K_transition K_units K_white_noise K_wreal
 %token K_zi_nd K_zi_np K_zi_zd K_zi_zp
 
-%type <flag>    from_exclude
+%type <flag>    from_exclude stream_operator
 %type <number>  number pos_neg_number
 %type <flag>    signing unsigned_signed_opt signed_unsigned_opt
 %type <flag>    import_export union_soft_opt
@@ -1460,6 +1460,7 @@ Module::port_t *module_declare_interface_port(const YYLTYPE&loc, char *type,
 %type <decl_assignments_with_type> package_variable_decl_assignments_with_type
 
 %type <data_type>  data_type data_type_opt data_type_or_implicit
+%type <data_type>  data_type_no_virtual virtual_interface_type
 %type <data_type>  block_reg_data_type for_decl_data_type
 %type <data_type>  implicit_type
 %type <data_type>  reg_prefixed_atomic_type
@@ -1516,7 +1517,7 @@ Module::port_t *module_declare_interface_port(const YYLTYPE&loc, char *type,
 %type <join_keyword> join_keyword
 
 %type <letter> spec_polarity
-%type <perm_strings>  specify_path_identifiers
+%type <pform_name>   specify_path_identifiers
 
 %type <specpath> specify_simple_path specify_simple_path_decl
 %type <specpath> specify_edge_path specify_edge_path_decl
@@ -1541,6 +1542,7 @@ Module::port_t *module_declare_interface_port(const YYLTYPE&loc, char *type,
 %type <type_id_range> data_type_or_implicit_plus_id
 %type <type_id_range> data_type_or_implicit_plus_id_dim
 %type <type_id_range> data_type_or_implicit_or_void_plus_id
+%type <type_id_range> tf_port_type_plus_id_dim
 %type <type_id_range> method_data_type_or_implicit_or_void_plus_id
 %type <type_id_range> method_task_id
 %type <type_id_range> data_type_or_parameter_id_dim
@@ -1757,10 +1759,7 @@ class_item /* IEEE1800-2005: A.1.8 */
     /* IEEE1800 A.1.8: class_constructor_declaration */
   : method_qualifier_opt K_function K_new
       { assert(current_function==0);
-	if ($1.test_virtual())
-	      yyerror(@1, "error: A constructor cannot be virtual.");
-	if ($1.test_static())
-	      yyerror(@1, "error: A constructor cannot be static.");
+	pform_check_constructor_qualifiers(@3);
 	current_function = pform_push_constructor_scope(@3);
       }
     tf_port_list_parens_opt ';'
@@ -1787,6 +1786,26 @@ class_item /* IEEE1800-2005: A.1.8 */
   | K_const class_item_qualifier_opt list_of_variable_decl_assignments_with_type ';'
       { pform_class_property(@1, $2 | property_qualifier_t::make_const(), $3.type, $3.decl_assignments); }
 
+  | property_qualifier_list K_const K_static_opt list_of_variable_decl_assignments_with_type ';'
+      { if ($1.test_rand() || $1.test_randc())
+          yyerror(@2, "error: Class property cannot be both random and const.");
+        property_qualifier_t qual = $1 | property_qualifier_t::make_const();
+        if ($3) qual = qual | property_qualifier_t::make_static();
+        pform_class_property(@2, qual, $4.type, $4.decl_assignments);
+      }
+
+  | virtual_interface_type list_of_variable_decl_assignments ';'
+      { pform_class_property(@1, property_qualifier_t::make_none(), $1, $2); }
+
+  | property_qualifier_list virtual_interface_type list_of_variable_decl_assignments ';'
+      { pform_class_property(@2, $1, $2, $3); }
+
+    /* An event is a class property too, but "event" is not parsed
+       as a data type. */
+
+  | property_qualifier_opt K_event event_variable_list ';'
+      { pform_class_events(@2, $1, $3); }
+
     /* IEEEE1800-2017: A.1.9 Class items: class_item ::= { property_qualifier} data_declaration */
 
     /* TODO: Restrict the access based on the property qualifier. */
@@ -1803,10 +1822,7 @@ class_item /* IEEE1800-2005: A.1.8 */
     /* External class method definitions... */
 
   | K_extern method_qualifier_opt K_function K_new extern_proto_ports ';'
-      { if ($2.test_virtual())
-	      yyerror(@2, "error: A constructor cannot be virtual.");
-	if ($2.test_static())
-	      yyerror(@2, "error: A constructor cannot be static.");
+      { pform_check_constructor_qualifiers(@4);
 	pform_class_extern_method(@3, "new", false, $2.test_virtual(), $5);
       }
   | K_extern method_qualifier_opt K_function data_type_or_implicit_or_void_plus_id
@@ -2071,7 +2087,7 @@ constraint_set /* IEEE1800-2005 A.1.9 */
   ;
 
 data_declaration /* IEEE1800-2005: A.2.1.3 */
-   : attribute_list_opt K_const_opt variable_lifetime_opt data_type list_of_variable_decl_assignments ';'
+   : attribute_list_opt K_const_opt variable_lifetime_opt data_type_no_virtual list_of_variable_decl_assignments ';'
       { data_type_t *data_type = $4;
 	if (!data_type) {
 	      data_type = new vector_type_t(IVL_VT_LOGIC, false, 0);
@@ -2081,6 +2097,7 @@ data_declaration /* IEEE1800-2005: A.2.1.3 */
 		       $1, $2);
 	var_lifetime = LexicalScope::INHERITED;
       }
+  | virtual_interface_declaration
   | attribute_list_opt K_const_opt K_var variable_lifetime_opt list_of_variable_decl_assignments_with_type ';'
       { data_type_t*data_type = $5.type;
 	if (!data_type) {
@@ -2101,6 +2118,13 @@ package_scope
       { lex_in_package_scope($1);
         $$ = $1;
       }
+  ;
+
+/* The package scope ends before the argument/with expressions, which are
+   parsed in the caller's lexical scope. */
+package_scope_end
+  : /* empty */
+      { lex_in_package_scope(0); }
   ;
 
   // Type identifiers with and without attached packed dimensions.
@@ -2255,8 +2279,50 @@ reg_prefixed_atomic_type
   ;
 
 data_type /* IEEE1800-2005: A.2.2.1 */
+  : data_type_no_virtual { $$ = $1; }
+  | virtual_interface_type { $$ = $1; }
+  ;
+
+  /* A leading "virtual" can also start a class declaration, so the
+     package level data_declaration handles the virtual interface type
+     apart from the other data types. */
+data_type_no_virtual
   : atomic_type { $$ = $1; }
   | ps_type_identifier_dim { $$ = $1; }
+  ;
+
+virtual_interface_type /* IEEE1800-2017: A.2.2.1 */
+  : K_virtual K_interface_opt IDENTIFIER
+      { virtual_interface_type_t*tmp = new virtual_interface_type_t(lex_strings.make($3));
+	FILE_NAME(tmp, @1);
+	delete[]$3;
+	$$ = tmp;
+      }
+  | K_virtual K_interface_opt IDENTIFIER '.' IDENTIFIER
+      { yyerror(@4, "sorry: Virtual interface modports are not supported yet.");
+	virtual_interface_type_t*tmp = new virtual_interface_type_t(lex_strings.make($3));
+	FILE_NAME(tmp, @1);
+	delete[]$3;
+	delete[]$5;
+	$$ = tmp;
+      }
+  ;
+
+K_interface_opt
+  : K_interface
+  |
+  ;
+
+virtual_interface_declaration
+  : virtual_interface_type list_of_variable_decl_assignments ';'
+      { pform_make_var(@1, $2, $1, nullptr, false); }
+  | K_virtual K_interface_opt IDENTIFIER parameter_value_assignment
+    list_of_variable_decl_assignments ';'
+      { yyerror(@4, "sorry: Virtual interface parameters are not supported yet.");
+	delete[]$3;
+	delete $4;
+	delete $5;
+      }
   ;
 
 /* Data type or nothing, but not implicit */
@@ -2795,6 +2861,18 @@ foreach_array_identifier
 	name.emplace_back(lex_strings.make($1));
 	$$ = pform_new_ident(@1, name);
 	delete[]$1;
+      }
+  | package_scope IDENTIFIER
+      { lex_in_package_scope(0);
+	pform_name_t name = { name_component_t(lex_strings.make($2)) };
+	$$ = static_cast<PEIdent*>(pform_package_ident(@2, $1, &name));
+	delete[]$2;
+      }
+  | class_scope IDENTIFIER
+      { auto name = new pform_name_t;
+	name->emplace_back(lex_strings.make($2));
+	$$ = static_cast<PEIdent*>(pform_class_scope_ident(@2, $1, name));
+	delete[]$2;
       }
   ;
 
@@ -3372,29 +3450,28 @@ statement_or_null /* IEEE1800-2005: A.6.4 */
       }
   ;
 
-stream_expression
-  : expression
-  ;
-
-stream_expression_list
-  : stream_expression_list ',' stream_expression
-  | stream_expression
-  ;
-
 stream_operator
-  : K_LS
-  | K_RS
+  : K_LS { $$ = true; }
+  | K_RS { $$ = false; }
   ;
+
+  /* The optional slice size is a constant expression or a type. The
+     elaborator sorts that out. */
 
 streaming_concatenation /* IEEE1800-2005: A.8.1 */
-  : '{' stream_operator '{' stream_expression_list '}' '}'
-      { /* streaming concatenation is a SystemVerilog thing. */
-	if (pform_requires_sv(@2, "Streaming concatenation")) {
-	      yyerror(@2, "sorry: Streaming concatenation not supported.");
-	      $$ = 0;
-	} else {
-	      $$ = 0;
-	}
+  : '{' stream_operator '{' expression_list_proper '}' '}'
+      { PEStreamingConcat*tmp = new PEStreamingConcat($2, nullptr, *$4);
+	FILE_NAME(tmp, @1);
+	delete $4;
+	pform_requires_sv(@1, "Streaming concatenation");
+	$$ = tmp;
+      }
+  | '{' stream_operator expression '{' expression_list_proper '}' '}'
+      { PEStreamingConcat*tmp = new PEStreamingConcat($2, $3, *$5);
+	FILE_NAME(tmp, @1);
+	delete $5;
+	pform_requires_sv(@1, "Streaming concatenation");
+	$$ = tmp;
       }
   ;
 
@@ -3522,6 +3599,9 @@ data_type_or_implicit_plus_id
 	set_type_id_range($$, tmp, $3, @3, nullptr);
       }
   | atomic_type IDENTIFIER
+      { set_type_id_range($$, $1, $2, @2, nullptr);
+      }
+  | virtual_interface_type IDENTIFIER
       { set_type_id_range($$, $1, $2, @2, nullptr);
       }
   | implicit_type IDENTIFIER
@@ -3720,6 +3800,18 @@ partial_port_identifier_dim
       }
   ;
 
+  /* A leading "virtual" in a class item can also be a method qualifier,
+     so the virtual interface type is not in the rule that is shared
+     with the class properties. */
+tf_port_type_plus_id_dim
+  : data_type_or_implicit_plus_id_dim
+      { $$ = $1;
+      }
+  | virtual_interface_type IDENTIFIER dimensions_opt
+      { set_type_id_range($$, $1, $2, @2, $3);
+      }
+  ;
+
   /* These rules for tf_port_item are slightly expanded from the
      strict rules in the LRM to help with LALR parsing.
 
@@ -3730,7 +3822,7 @@ partial_port_identifier_dim
 
 tf_port_item /* IEEE1800-2005: A.2.7 */
 
-  : tf_port_direction_opt K_var_opt data_type_or_implicit_plus_id_dim initializer_opt
+  : tf_port_direction_opt K_var_opt tf_port_type_plus_id_dim initializer_opt
       { std::vector<pform_tf_port_t>*tmp;
 	NetNet::PortType use_port_type = $1;
         if ((use_port_type == NetNet::PIMPLICIT) && (gn_system_verilog() || !$3.type))
@@ -4017,6 +4109,7 @@ attribute
 
 block_item_decl
   : block_item_decl_no_identifier_start
+  | virtual_interface_declaration
   | ps_type_identifier_dim list_of_variable_decl_assignments ';'
       { if ($1) pform_make_var(@1, $2, $1, attributes_in_context, false);
 	var_lifetime = LexicalScope::INHERITED;
@@ -5185,6 +5278,11 @@ type_value
 	FILE_NAME(tmp, @1);
 	$$ = tmp;
       }
+  | virtual_interface_type
+      { auto tmp = new PETypename($1);
+	FILE_NAME(tmp, @1);
+	$$ = tmp;
+      }
   ;
 
   /* SystemVerilog: a().b() — call a function, then invoke a method on the
@@ -5204,7 +5302,7 @@ call_chain_expr
 	delete $2;
 	$$ = tmp;
       }
-  | package_scope hierarchy_identifier { lex_in_package_scope(0); } argument_list_parens
+  | package_scope hierarchy_identifier package_scope_end argument_list_parens
       { pform_scoped_name_t call_path($1, *$2);
 	auto tmp = new PECallFunction(call_path, *$4);
 	FILE_NAME(tmp, @2);
@@ -5351,6 +5449,25 @@ expr_primary
 	      pform_requires_sv(@1, "Empty function argument list");
 	FILE_NAME(tmp, @1);
 	delete[]$1;
+	delete $2;
+	$$ = tmp;
+      }
+  | package_scope hierarchy_identifier package_scope_end K_with '(' expression ')'
+      { std::vector<named_pexpr_t> empty;
+	pform_scoped_name_t call_path($1, *$2);
+	auto tmp = new PECallFunction(call_path, empty);
+	FILE_NAME(tmp, @2);
+	tmp->set_with_clause($6);
+	delete $2;
+	$$ = tmp;
+      }
+  | class_scope hierarchy_identifier K_with '(' expression ')'
+      { std::vector<named_pexpr_t> empty;
+	pform_scoped_name_t call_path(nullptr, *$2);
+	call_path.class_scope.reset($1);
+	auto tmp = new PECallFunction(call_path, empty);
+	FILE_NAME(tmp, @2);
+	tmp->set_with_clause($5);
 	delete $2;
 	$$ = tmp;
       }
@@ -6124,6 +6241,7 @@ lpvalue
 
   | streaming_concatenation
       { yyerror(@1, "sorry: Streaming concatenation not supported in l-values.");
+	delete $1;
 	$$ = 0;
       }
   ;
@@ -6494,6 +6612,14 @@ module_item
      begin/end. Careful to pass attributes to the block_item_decl. */
 
   | identifier_module_item
+
+  /* IEEE1800-2017 25.9: Virtual interfaces shall not be used as
+     interface items. */
+  | virtual_interface_declaration
+      { if (pform_in_interface())
+	      yyerror(@1, "error: A virtual interface cannot be declared as "
+			  "an item of an interface.");
+      }
 
   | attribute_list_opt IDENTIFIER gate_instance_positional_connections gate_instance_continue ';'
       { std::unique_ptr<lgate> instance($3);
@@ -7763,61 +7889,30 @@ specify_simple_path
 
 specify_path_identifiers
   : IDENTIFIER
-      { std::list<perm_string>*tmp = new std::list<perm_string>;
-	tmp->push_back(lex_strings.make($1));
-	$$ = tmp;
-	delete[]$1;
-      }
-  | IDENTIFIER '[' expr_primary ']'
-      { if (gn_specify_blocks_flag) {
-	      yywarn(@4, "warning: Bit selects are not currently supported "
-			 "in path declarations. The declaration "
-			 "will be applied to the whole vector.");
-	}
-	std::list<perm_string>*tmp = new std::list<perm_string>;
-	tmp->push_back(lex_strings.make($1));
-	$$ = tmp;
-	delete[]$1;
-      }
-  | IDENTIFIER '[' expr_primary polarity_operator expr_primary ']'
-      { if (gn_specify_blocks_flag) {
-	      yywarn(@4, "warning: Part selects are not currently supported "
-			 "in path declarations. The declaration "
-			 "will be applied to the whole vector.");
-	}
-	std::list<perm_string>*tmp = new std::list<perm_string>;
-	tmp->push_back(lex_strings.make($1));
-	$$ = tmp;
-	delete[]$1;
-      }
+      { $$ = new pform_name_t;
+        $$->emplace_back(lex_strings.make($1)); delete[] $1; }
+  | IDENTIFIER '[' expression ']'
+      { $$ = new pform_name_t;
+        $$->emplace_back(lex_strings.make($1)); delete[] $1;
+        index_component_t bit; bit.sel = index_component_t::SEL_BIT; bit.msb = $3;
+        $$->back().index.push_back(bit); }
+  | IDENTIFIER '[' expression polarity_operator expression ']'
+      { $$ = new pform_name_t;
+        $$->emplace_back(lex_strings.make($1)); delete[] $1;
+        if (gn_specify_blocks_flag)
+              yywarn(@1, "warning: Part selects are not currently supported in path declarations. The declaration will be applied to the whole vector.");
+        delete $3; delete $5; }
   | specify_path_identifiers ',' IDENTIFIER
-      { std::list<perm_string>*tmp = $1;
-	tmp->push_back(lex_strings.make($3));
-	$$ = tmp;
-	delete[]$3;
-      }
-  | specify_path_identifiers ',' IDENTIFIER '[' expr_primary ']'
-      { if (gn_specify_blocks_flag) {
-	      yywarn(@4, "warning: Bit selects are not currently supported "
-			 "in path declarations. The declaration "
-			 "will be applied to the whole vector.");
-	}
-	std::list<perm_string>*tmp = $1;
-	tmp->push_back(lex_strings.make($3));
-	$$ = tmp;
-	delete[]$3;
-      }
-  | specify_path_identifiers ',' IDENTIFIER '[' expr_primary polarity_operator expr_primary ']'
-      { if (gn_specify_blocks_flag) {
-	      yywarn(@4, "warning: Part selects are not currently supported "
-			 "in path declarations. The declaration "
-			 "will be applied to the whole vector.");
-	}
-	std::list<perm_string>*tmp = $1;
-	tmp->push_back(lex_strings.make($3));
-	$$ = tmp;
-	delete[]$3;
-      }
+      { $$ = $1; $$->emplace_back(lex_strings.make($3)); delete[] $3; }
+  | specify_path_identifiers ',' IDENTIFIER '[' expression ']'
+      { $$ = $1; $$->emplace_back(lex_strings.make($3)); delete[] $3;
+        index_component_t bit; bit.sel = index_component_t::SEL_BIT; bit.msb = $5;
+        $$->back().index.push_back(bit); }
+  | specify_path_identifiers ',' IDENTIFIER '[' expression polarity_operator expression ']'
+      { $$ = $1; $$->emplace_back(lex_strings.make($3)); delete[] $3;
+        if (gn_specify_blocks_flag)
+              yywarn(@3, "warning: Part selects are not currently supported in path declarations. The declaration will be applied to the whole vector.");
+        delete $5; delete $7; }
   ;
 
 specparam
@@ -8398,6 +8493,12 @@ non_block_statement_item
 	$$ = tmp;
       }
   | K_TRIGGER hierarchy_identifier ';'
+      { PTrigger*tmp = pform_new_trigger(@2, nullptr, *$2);
+	delete $2;
+	$$ = tmp;
+      }
+    /* An event of a class can be named with "this" or "super". */
+  | K_TRIGGER class_hierarchy_identifier ';'
       { PTrigger*tmp = pform_new_trigger(@2, nullptr, *$2);
 	delete $2;
 	$$ = tmp;

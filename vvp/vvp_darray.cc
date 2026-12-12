@@ -156,7 +156,7 @@ static bool vec2_lt_signed(const vvp_vector2_t&a, const vvp_vector2_t&b,
       if (wid == 0) return false;
       int sa = a.value(wid - 1);
       int sb = b.value(wid - 1);
-      if (sa != sb) return sa > sb; // negative (1) < non-negative (0)
+      if (sa != sb) return sa > sb;
       return a < b;
 }
 
@@ -197,10 +197,15 @@ void vvp_darray::reverse_elems(void)
            << typeid(*this).name() << endl;
 }
 
-void vvp_darray::sort_elems(bool /*ascending*/, bool /*is_signed*/)
+void vvp_darray::sort_elems(bool /*ascending*/)
 {
       cerr << "XXXX sort_elems() not implemented for "
            << typeid(*this).name() << endl;
+}
+
+void vvp_darray::sort_elems_signed(bool ascending)
+{
+      sort_elems(ascending);
 }
 
 void vvp_darray::shuffle_elems(void)
@@ -272,7 +277,7 @@ template <class TYPE> void vvp_darray_atom<TYPE>::reverse_elems(void)
       }
 }
 
-template <class TYPE> void vvp_darray_atom<TYPE>::sort_elems(bool ascending, bool /*is_signed*/)
+template <class TYPE> void vvp_darray_atom<TYPE>::sort_elems(bool ascending)
 {
       if (ascending) std::sort(array_.begin(), array_.end());
       else std::sort(array_.begin(), array_.end(), std::greater<TYPE>());
@@ -434,15 +439,26 @@ void vvp_darray_vec4::reverse_elems(void)
       }
 }
 
-void vvp_darray_vec4::sort_elems(bool ascending, bool is_signed)
+void vvp_darray_vec4::sort_elems(bool ascending)
 {
-      auto lt = is_signed ? vec4_lt_signed : vec4_lt_unsigned;
       if (ascending) {
-	    std::sort(array_.begin(), array_.end(), lt);
+	    std::sort(array_.begin(), array_.end(), vec4_lt_unsigned);
       } else {
 	    std::sort(array_.begin(), array_.end(),
-		      [lt](const vvp_vector4_t&a, const vvp_vector4_t&b) {
-			    return lt(b, a);
+		      [](const vvp_vector4_t&a, const vvp_vector4_t&b) {
+			    return vec4_lt_unsigned(b, a);
+		      });
+      }
+}
+
+void vvp_darray_vec4::sort_elems_signed(bool ascending)
+{
+      if (ascending) {
+	    std::sort(array_.begin(), array_.end(), vec4_lt_signed);
+      } else {
+	    std::sort(array_.begin(), array_.end(),
+		      [](const vvp_vector4_t&a, const vvp_vector4_t&b) {
+			    return vec4_lt_signed(b, a);
 		      });
       }
 }
@@ -460,29 +476,30 @@ void vvp_darray_vec2::reverse_elems(void)
       }
 }
 
-void vvp_darray_vec2::sort_elems(bool ascending, bool is_signed)
+void vvp_darray_vec2::sort_elems(bool ascending)
 {
-      unsigned wid = word_wid_;
-      if (is_signed) {
-	    if (ascending) {
-		  std::sort(array_.begin(), array_.end(),
-			    [wid](const vvp_vector2_t&a, const vvp_vector2_t&b) {
-				  return vec2_lt_signed(a, b, wid);
-			    });
-	    } else {
-		  std::sort(array_.begin(), array_.end(),
-			    [wid](const vvp_vector2_t&a, const vvp_vector2_t&b) {
-				  return vec2_lt_signed(b, a, wid);
-			    });
-	    }
-	    return;
-      }
       if (ascending) {
 	    std::sort(array_.begin(), array_.end());
       } else {
 	    std::sort(array_.begin(), array_.end(),
 		      [](const vvp_vector2_t&a, const vvp_vector2_t&b) {
 			    return b < a;
+		      });
+      }
+}
+
+void vvp_darray_vec2::sort_elems_signed(bool ascending)
+{
+      unsigned wid = word_wid_;
+      if (ascending) {
+	    std::sort(array_.begin(), array_.end(),
+		      [wid](const vvp_vector2_t&a, const vvp_vector2_t&b) {
+			    return vec2_lt_signed(a, b, wid);
+		      });
+      } else {
+	    std::sort(array_.begin(), array_.end(),
+		      [wid](const vvp_vector2_t&a, const vvp_vector2_t&b) {
+			    return vec2_lt_signed(b, a, wid);
 		      });
       }
 }
@@ -607,7 +624,7 @@ void vvp_darray_object::reverse_elems(void)
       }
 }
 
-void vvp_darray_object::sort_elems(bool ascending, bool /*is_signed*/)
+void vvp_darray_object::sort_elems(bool ascending)
 {
       if (ascending) {
 	    std::sort(array_.begin(), array_.end(),
@@ -671,7 +688,7 @@ void vvp_darray_real::reverse_elems(void)
       }
 }
 
-void vvp_darray_real::sort_elems(bool ascending, bool /*is_signed*/)
+void vvp_darray_real::sort_elems(bool ascending)
 {
       if (ascending) std::sort(array_.begin(), array_.end());
       else std::sort(array_.begin(), array_.end(), std::greater<double>());
@@ -762,7 +779,7 @@ void vvp_darray_string::reverse_elems(void)
       }
 }
 
-void vvp_darray_string::sort_elems(bool ascending, bool /*is_signed*/)
+void vvp_darray_string::sort_elems(bool ascending)
 {
       if (ascending) std::sort(array_.begin(), array_.end());
       else std::sort(array_.begin(), array_.end(), std::greater<string>());
@@ -1122,7 +1139,7 @@ void vvp_queue_string::reverse_elems(void)
       std::reverse(queue.begin(), queue.end());
 }
 
-void vvp_queue_real::sort_elems(bool ascending, bool /*is_signed*/)
+void vvp_queue_real::sort_elems(bool ascending)
 {
       if (ascending) std::sort(queue.begin(), queue.end());
       else std::sort(queue.begin(), queue.end(), std::greater<double>());
@@ -1133,7 +1150,7 @@ void vvp_queue_real::shuffle_elems(void)
       std::shuffle(queue.begin(), queue.end(), shuffle_rng());
 }
 
-void vvp_queue_string::sort_elems(bool ascending, bool /*is_signed*/)
+void vvp_queue_string::sort_elems(bool ascending)
 {
       if (ascending) std::sort(queue.begin(), queue.end());
       else std::sort(queue.begin(), queue.end(), std::greater<string>());
@@ -1156,6 +1173,7 @@ void vvp_queue_vec4::copy_elems(vvp_object_t src, unsigned max_size)
 
 void vvp_queue_vec4::set_word_max(unsigned adr, const vvp_vector4_t&value, unsigned max_size)
 {
+      assert(value.size() == word_wid_);
       if (adr == queue.size())
 	    if (!max_size || (queue.size() < max_size))
 		  queue.push_back(value);
@@ -1170,6 +1188,7 @@ void vvp_queue_vec4::set_word_max(unsigned adr, const vvp_vector4_t&value, unsig
 
 void vvp_queue_vec4::set_word(unsigned adr, const vvp_vector4_t&value)
 {
+      assert(value.size() == word_wid_);
       if (adr < queue.size())
 	    queue[adr] = value;
       else
@@ -1181,15 +1200,23 @@ void vvp_queue_vec4::set_word(unsigned adr, const vvp_vector4_t&value)
 
 void vvp_queue_vec4::get_word(unsigned adr, vvp_vector4_t&value)
 {
-      if (adr >= queue.size())
-	    value = queue.empty() ? vvp_vector4_t(value.size())
-	                          : vvp_vector4_t(queue[0].size());
-      else
-	    value = queue[adr];
+	/*
+	 * Return an undefined value of the element width for an out of
+	 * range address. An empty queue has no element to take the width
+	 * from, hence the saved element width is used.
+	 */
+      if (adr >= queue.size()) {
+	    value = vvp_vector4_t(word_wid_, BIT4_X);
+	    return;
+      }
+      value = queue[adr];
+      assert(value.size() == word_wid_);
 }
 
 void vvp_queue_vec4::insert(unsigned idx, const vvp_vector4_t&value, unsigned max_size)
 {
+      assert(value.size() == word_wid_);
+
 	// Inserting past the end of the queue
       if (idx > queue.size())
 	    cerr << get_fileline()
@@ -1219,6 +1246,7 @@ void vvp_queue_vec4::insert(unsigned idx, const vvp_vector4_t&value, unsigned ma
 
 void vvp_queue_vec4::push_back(const vvp_vector4_t&value, unsigned max_size)
 {
+      assert(value.size() == word_wid_);
       if (!max_size || (queue.size() < max_size))
 	    queue.push_back(value);
       else
@@ -1230,6 +1258,7 @@ void vvp_queue_vec4::push_back(const vvp_vector4_t&value, unsigned max_size)
 
 void vvp_queue_vec4::push_front(const vvp_vector4_t&value, unsigned max_size)
 {
+      assert(value.size() == word_wid_);
       if (max_size && (queue.size() == max_size)) {
 	    cerr << get_fileline()
 	         << "Warning: push_front(" << value << ") removed "
@@ -1258,15 +1287,26 @@ void vvp_queue_vec4::reverse_elems(void)
       std::reverse(queue.begin(), queue.end());
 }
 
-void vvp_queue_vec4::sort_elems(bool ascending, bool is_signed)
+void vvp_queue_vec4::sort_elems(bool ascending)
 {
-      auto lt = is_signed ? vec4_lt_signed : vec4_lt_unsigned;
       if (ascending) {
-	    std::sort(queue.begin(), queue.end(), lt);
+	    std::sort(queue.begin(), queue.end(), vec4_lt_unsigned);
       } else {
 	    std::sort(queue.begin(), queue.end(),
-		      [lt](const vvp_vector4_t&a, const vvp_vector4_t&b) {
-			    return lt(b, a);
+		      [](const vvp_vector4_t&a, const vvp_vector4_t&b) {
+			    return vec4_lt_unsigned(b, a);
+		      });
+      }
+}
+
+void vvp_queue_vec4::sort_elems_signed(bool ascending)
+{
+      if (ascending) {
+	    std::sort(queue.begin(), queue.end(), vec4_lt_signed);
+      } else {
+	    std::sort(queue.begin(), queue.end(),
+		      [](const vvp_vector4_t&a, const vvp_vector4_t&b) {
+			    return vec4_lt_signed(b, a);
 		      });
       }
 }

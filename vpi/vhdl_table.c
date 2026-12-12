@@ -216,10 +216,14 @@ static PLI_INT32 ivlh_shift_calltf(ICARUS_VPI_CONST PLI_BYTE8*data)
       val.format = vpiIntVal;
       vpi_get_value(argh, &val);
 
-      if(shift_type == SHIFT_LEFT)
-          val.value.integer <<= count;
-      else if(shift_type == SHIFT_RIGHT)
-          val.value.integer >>= count;
+      if (count < 0)
+          count = 0;
+      if (shift_type == SHIFT_LEFT)
+          val.value.integer = (count >= 32) ? 0
+                : (PLI_INT32)((PLI_UINT32)val.value.integer << count);
+      else if (shift_type == SHIFT_RIGHT)
+          val.value.integer = (count >= 32) ? (val.value.integer < 0 ? -1 : 0)
+                : (val.value.integer >> count);
       else
           assert(0);
 

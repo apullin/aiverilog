@@ -1,8 +1,10 @@
 name: test
 
 on:
-  # Every push triggers a retest.
+  # Every push onto the main branch triggers a retest.
   push:
+    branches:
+      - master
   # All pull_requests trigger a retest.
   pull_request:
   workflow_dispatch:
@@ -23,8 +25,12 @@ jobs:
     - uses: actions/checkout@v7
 
     - name: Install dependencies
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+        HOMEBREW_NO_INSTALL_CLEANUP: 1
+        HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
       run: |
-        brew install bison llvm@21
+        brew install bison
 
     - name: Build, check and install
       run: |
@@ -38,8 +44,6 @@ jobs:
         fi
         autoconf
         ./configure $CONFIG_OPTS
-        grep -E '^CC = .*/llvm@21/bin/clang( |$)' Makefile
-        grep -E '^CXX = .*/llvm@21/bin/clang\+\+( |$)' Makefile
         make -j$(nproc) check
         sudo make install
 

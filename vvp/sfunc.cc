@@ -26,7 +26,6 @@
 # include  <cstdlib>
 # include  <cstring>
 # include  <iostream>
-# include  <string>
 # include  <cassert>
 
 
@@ -127,8 +126,7 @@ static int make_vpi_argv(unsigned argc, vpiHandle*vpi_argv,
 		      cp += 1;
 		      unsigned wid = strtoul(cp, 0, 10);
 		      cp += strspn(cp, "0123456789");
-		      std::string bits(wid, 'x');
-		      vpi_argv[idx] = vpip_make_binary_const(wid, bits.c_str());
+		      vpi_argv[idx] = vpip_make_binary_const(wid, BIT4_X);
 		      break;
 		}
 

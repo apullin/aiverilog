@@ -167,6 +167,7 @@ class modpath_delay_term;
 struct modpath_scalar_event;
 struct modpath_scalar_state;
 struct __vpiModPath;
+struct __vpiModPathTerm;
 
 class vvp_fun_modpath  : public vvp_net_fun_t {
 
@@ -174,7 +175,8 @@ class vvp_fun_modpath  : public vvp_net_fun_t {
       vvp_fun_modpath(vvp_net_t*net, unsigned width, __vpiModPath*path);
       ~vvp_fun_modpath() override;
 
-      void add_modpath_src(vvp_fun_modpath_src*that, bool ifnone);
+      void add_modpath_src(vvp_fun_modpath_src*that, bool ifnone,
+                           const __vpiModPathTerm*input);
 
       void recv_vec4(vvp_net_ptr_t port, const vvp_vector4_t&bit,
                      vvp_context_t) override;
@@ -232,6 +234,7 @@ class vvp_fun_modpath_src  : public vvp_net_fun_t {
       vvp_time64_t delay_[12];
 	// Used by vvp_fun_modpath to keep a list of modpath_src objects.
       vvp_fun_modpath_src*next_;
+      const __vpiModPathTerm*input_;
 
       vvp_time64_t wake_time_;
       bool condition_flag_;
@@ -262,6 +265,7 @@ class vvp_fun_modpath_edge  : public vvp_fun_modpath_src {
 */
 struct intermodpath_scalar_event;
 struct intermodpath_scalar_state;
+struct intermodpath_word_events;
 
 class vvp_fun_intermodpath  : public vvp_net_fun_t, private vvp_gen_event_s {
 
@@ -274,11 +278,17 @@ class vvp_fun_intermodpath  : public vvp_net_fun_t, private vvp_gen_event_s {
 
       void get_delay12(vvp_time64_t out[12]) const;
       void get_delay_real12(double out[12]) const;
-      void put_delay12(const vvp_time64_t in[12], const double real[12]);
+      virtual void put_delay12(const vvp_time64_t in[12], const double real[12]);
+
+    protected:
+      vvp_fun_intermodpath(vvp_net_t*net, vvp_scalar_t initial);
+      bool receive_scalar(vvp_scalar_t drive, const vvp_fun_intermodpath&timing,
+                          intermodpath_word_events*word = nullptr);
+      void follow_undelayed(vvp_scalar_t drive);
+      virtual void deliver_scalar(vvp_scalar_t drive, bool publish);
 
     private:
       void run_run() override;
-      void scalar_request_(vvp_bit4_t value, vvp_time64_t delay);
       friend struct intermodpath_scalar_event;
 
     private:
@@ -288,9 +298,9 @@ class vvp_fun_intermodpath  : public vvp_net_fun_t, private vvp_gen_event_s {
       intermodpath_scalar_state*scalar_;
       bool width_known_;
 
-      vvp_time64_t delay_[12];
+      vvp_time64_t delay_[12] = {};
       // Retain annotation values independently of the effective event delays.
-      double delay_real_[12];
+      double delay_real_[12] = {};
 
     private: // not implemented
       vvp_fun_intermodpath(const vvp_fun_intermodpath&);
