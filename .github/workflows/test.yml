@@ -1,8 +1,10 @@
 name: test
 
 on:
-  # Every push triggers a retest.
+  # Every push onto the main branch triggers a retest.
   push:
+    branches:
+      - master
   # All pull_requests trigger a retest.
   pull_request:
   workflow_dispatch:
@@ -16,19 +18,23 @@ jobs:
         os: ['15', '26']
         libvvp: [true]
         suffix: [true]
-    runs-on: macos-${{ matrix.os }}-intel
+    runs-on: macos-${{ matrix.os }}
     name: 🍏 macOS ${{ matrix.os }}${{ matrix.libvvp && ' +libvvp' || '' }}${{ matrix.suffix && ' +suffix' || '' }}
     steps:
 
     - uses: actions/checkout@v7
 
     - name: Install dependencies
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+        HOMEBREW_NO_INSTALL_CLEANUP: 1
+        HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
       run: |
         brew install bison llvm@21
 
     - name: Build, check and install
       run: |
-        export PATH="/usr/local/opt/bison/bin:$PATH"
+        export PATH="$(brew --prefix bison)/bin:$PATH"
         CONFIG_OPTS="--enable-libveriuser"
         if [ "${{ matrix.libvvp }}" = "true" ]; then
             CONFIG_OPTS="$CONFIG_OPTS --enable-libvvp"
