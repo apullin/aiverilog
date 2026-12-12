@@ -44,9 +44,14 @@ struct vec_slice_info {
 	/* Zero when unused, 4 for a live flag, or an allocated flag. */
       unsigned int x_flag;
       unsigned int part_x_flag;
+	/* Queue/dynamic-array property type when the index was captured. */
+      ivl_type_t prop_type;
 };
 
 static ivl_type_t draw_lval_expr(ivl_lval_t lval);
+static void store_prop_darray_elem(ivl_lval_t lval, ivl_type_t prop_type,
+				   const char*suffix, unsigned wid,
+				   int idx_reg, unsigned x_flag);
 
 static ivl_type_t get_lval_class_type(ivl_lval_t lval)
 {
@@ -85,7 +90,22 @@ static void get_vec_from_lval_slice(ivl_lval_t lval, struct vec_slice_info*slice
       ivl_expr_t word_ex = ivl_lval_idx(lval);
 
       if (ivl_lval_property_idx(lval) >= 0) {
-	    draw_lval_expr(lval);
+	    ivl_type_t sig_type = draw_lval_expr(lval);
+	    ivl_type_t prop_type = ivl_type_prop_type(sig_type,
+						      ivl_lval_property_idx(lval));
+	    if (word_ex && prop_type &&
+		(ivl_type_base(prop_type) == IVL_VT_QUEUE ||
+		 ivl_type_base(prop_type) == IVL_VT_DARRAY)) {
+		  slice->prop_type = prop_type;
+		  slice->word_idx_reg = allocate_word();
+		  slice->x_flag = allocate_flag();
+		  draw_eval_expr_into_integer(word_ex, slice->word_idx_reg);
+		  fprintf(vvp_out, "    %%flag_mov %u, 4;\n", slice->x_flag);
+		  fprintf(vvp_out, "    %%ix/mov 3, %d;\n", slice->word_idx_reg);
+		  fprintf(vvp_out, "    %%load/prop/dar/vec4 %d, %u;\n",
+			  ivl_lval_property_idx(lval), wid);
+		  return;
+	    }
 	    fprintf(vvp_out, "    %%prop/v %d;\n", ivl_lval_property_idx(lval));
 	    ivl_expr_t part_ex = ivl_lval_part_off(lval);
 	    if (part_ex != NULL) {
@@ -297,6 +317,13 @@ static void put_vec_to_lval_slice(ivl_lval_t lval, const struct vec_slice_info*s
       ivl_signal_t sig = ivl_lval_sig(lval);
       if (ivl_lval_property_idx(lval) >= 0) {
 	    int prop_idx = ivl_lval_property_idx(lval);
+	    if (slice->prop_type) {
+		  store_prop_darray_elem(lval, slice->prop_type, "vec4", wid,
+					 slice->word_idx_reg, slice->x_flag);
+		  clr_word(slice->word_idx_reg);
+		  clr_flag(slice->x_flag);
+		  return;
+	    }
 	    if (ivl_lval_part_off(lval) != NULL) {
 		  ivl_type_t prop_type = ivl_type_prop_type(get_lval_class_type(lval), prop_idx);
 		  unsigned prop_wid = ivl_type_packed_width(prop_type);
@@ -435,21 +462,21 @@ static ivl_type_t draw_lval_expr(ivl_lval_t lval)
  * return true. The object holding the property is on the object stack.
  * The wid is the width of a vector element, or 0 for a real or string.
  */
-static bool store_prop_darray_word(ivl_lval_t lval, ivl_type_t sig_type,
-				   const char*suffix, unsigned wid)
+/* Store into a queue/dynamic-array property element. The object is on the
+   object stack. A nonzero idx_reg reuses an index captured before the RHS. */
+static void store_prop_darray_elem(ivl_lval_t lval, ivl_type_t prop_type,
+				   const char*suffix, unsigned wid,
+				   int idx_reg, unsigned x_flag)
 {
-      ivl_expr_t word_ex = ivl_lval_idx(lval);
       int prop_idx = ivl_lval_property_idx(lval);
-      if (word_ex == 0)
-	    return false;
-
-      ivl_type_t prop_type = ivl_type_prop_type(sig_type, prop_idx);
-      ivl_variable_type_t base = ivl_type_base(prop_type);
-      if (base != IVL_VT_DARRAY && base != IVL_VT_QUEUE)
-	    return false;
-
-      draw_eval_expr_into_integer(word_ex, 3);
-      if (base == IVL_VT_QUEUE) {
+      if (idx_reg) {
+	    if (x_flag && x_flag != 4)
+		  fprintf(vvp_out, "    %%flag_mov 4, %u;\n", x_flag);
+	    fprintf(vvp_out, "    %%ix/mov 3, %d;\n", idx_reg);
+      } else {
+	    draw_eval_expr_into_integer(ivl_lval_idx(lval), 3);
+      }
+      if (ivl_type_base(prop_type) == IVL_VT_QUEUE) {
 	    int max_idx = allocate_word();
 	    fprintf(vvp_out, "    %%ix/load %d, %u, 0;\n", max_idx,
 		    ivl_type_queue_max(prop_type));
@@ -464,6 +491,21 @@ static bool store_prop_darray_word(ivl_lval_t lval, ivl_type_t sig_type,
 	    fprintf(vvp_out, "    %%store/prop/dar/%s %d;\n", suffix, prop_idx);
       }
       fprintf(vvp_out, "    %%pop/obj 1, 0;\n");
+}
+
+static bool store_prop_darray_word(ivl_lval_t lval, ivl_type_t sig_type,
+				   const char*suffix, unsigned wid)
+{
+      if (ivl_lval_idx(lval) == 0)
+	    return false;
+
+      ivl_type_t prop_type = ivl_type_prop_type(sig_type,
+						ivl_lval_property_idx(lval));
+      ivl_variable_type_t base = ivl_type_base(prop_type);
+      if (base != IVL_VT_DARRAY && base != IVL_VT_QUEUE)
+	    return false;
+
+      store_prop_darray_elem(lval, prop_type, suffix, wid, 0, 0);
       return true;
 }
 
@@ -695,6 +737,46 @@ static void draw_stmt_assign_vector_op(ivl_statement_t net)
 }
 
 /*
+ * Elements of the source and destination arrays correspond by their
+ * left-to-right order in each dimension, not by their index values (IEEE
+ * 1800-2017 7.6). The canonical word address counts up from the lowest
+ * index, so if a dimension is declared in opposite directions in the two
+ * arrays, that dimension must be traversed in reverse order in the source.
+ * Given the canonical address of a word in the destination array, return
+ * the canonical address of the corresponding word in the source array.
+ */
+static unsigned array_copy_src_word(ivl_signal_t dst, ivl_signal_t src,
+				    unsigned dst_word)
+{
+      unsigned dims = ivl_signal_dimensions(dst);
+      unsigned src_word = 0;
+      unsigned stride = 1;
+
+      if (ivl_signal_dimensions(src) != dims)
+	    return dst_word;
+
+	/* The last dimension varies fastest in the canonical address. */
+      for (unsigned dim = dims ; dim > 0 ; dim -= 1) {
+	    int dst_msb = ivl_signal_array_msb(dst, dim-1);
+	    int dst_lsb = ivl_signal_array_lsb(dst, dim-1);
+	    int src_msb = ivl_signal_array_msb(src, dim-1);
+	    int src_lsb = ivl_signal_array_lsb(src, dim-1);
+	    unsigned width = (dst_msb < dst_lsb) ? dst_lsb - dst_msb + 1
+						 : dst_msb - dst_lsb + 1;
+	    unsigned off = dst_word % width;
+	    dst_word /= width;
+
+	    if ((dst_msb < dst_lsb) != (src_msb < src_lsb))
+		  off = width - 1 - off;
+
+	    src_word += off * stride;
+	    stride *= width;
+      }
+
+      return src_word;
+}
+
+/*
  * Copy a whole unpacked array into another, element by element.
  *
  * The run-time has no bulk array-copy opcode, but it does have indexed word
@@ -706,81 +788,6 @@ static void draw_stmt_assign_vector_op(ivl_statement_t net)
  * Emitted straight-line rather than as a loop. That keeps this independent of
  * the label allocator, and matches draw_array_pattern, which unrolls too.
  */
-static void draw_array_copy_elem(ivl_signal_t dst, unsigned idx_l,
-                                 ivl_signal_t src, unsigned idx_r)
-{
-      switch (ivl_signal_data_type(dst)) {
-	  case IVL_VT_BOOL:
-	  case IVL_VT_LOGIC:
-	    fprintf(vvp_out, "    %%ix/load 3, %u, 0;\n", idx_r);
-	    fprintf(vvp_out, "    %%flag_set/imm 4, 0;\n");
-	    fprintf(vvp_out, "    %%load/vec4a v%p, 3;\n", src);
-	    if (ivl_signal_data_type(dst) == IVL_VT_BOOL &&
-	        ivl_signal_data_type(src) != IVL_VT_BOOL)
-		  fprintf(vvp_out, "    %%cast2;\n");
-	    fprintf(vvp_out, "    %%ix/load 3, %u, 0;\n", idx_l);
-	    fprintf(vvp_out, "    %%flag_set/imm 4, 0;\n");
-	    fprintf(vvp_out, "    %%store/vec4a v%p, 3, 0;\n", dst);
-	    break;
-	  case IVL_VT_REAL:
-	    fprintf(vvp_out, "    %%ix/load 3, %u, 0;\n", idx_r);
-	    fprintf(vvp_out, "    %%flag_set/imm 4, 0;\n");
-	    fprintf(vvp_out, "    %%load/ar v%p, 3;\n", src);
-	    fprintf(vvp_out, "    %%ix/load 3, %u, 0;\n", idx_l);
-	    fprintf(vvp_out, "    %%flag_set/imm 4, 0;\n");
-	    fprintf(vvp_out, "    %%store/reala v%p, 3;\n", dst);
-	    break;
-	  case IVL_VT_STRING:
-	    fprintf(vvp_out, "    %%ix/load 3, %u, 0;\n", idx_r);
-	    fprintf(vvp_out, "    %%flag_set/imm 4, 0;\n");
-	    fprintf(vvp_out, "    %%load/stra v%p, 3;\n", src);
-	    fprintf(vvp_out, "    %%ix/load 3, %u, 0;\n", idx_l);
-	    fprintf(vvp_out, "    %%flag_set/imm 4, 0;\n");
-	    fprintf(vvp_out, "    %%store/stra v%p, 3;\n", dst);
-	    break;
-	  default:
-	    assert(0);
-	    break;
-      }
-}
-
-static void draw_array_copy_dim(ivl_signal_t dst, ivl_signal_t src,
-                                unsigned ndims, const unsigned*stride,
-                                unsigned dim, unsigned idx_l, unsigned idx_r)
-{
-      int msb_l = ivl_signal_unpacked_msb(dst, dim);
-      int lsb_l = ivl_signal_unpacked_lsb(dst, dim);
-      int msb_r = ivl_signal_unpacked_msb(src, dim);
-      int lsb_r = ivl_signal_unpacked_lsb(src, dim);
-
-      unsigned dim_len = (msb_l >= lsb_l) ? (unsigned)(msb_l - lsb_l + 1)
-                                          : (unsigned)(lsb_l - msb_l + 1);
-      bool up_l = msb_l < lsb_l;
-      bool up_r = msb_r < lsb_r;
-
-      int inc_l = (int)stride[dim];
-      int inc_r = (int)stride[dim];
-
-      if (!up_l) {
-	    idx_l += stride[dim] * (dim_len - 1);
-	    inc_l = -inc_l;
-      }
-      if (!up_r) {
-	    idx_r += stride[dim] * (dim_len - 1);
-	    inc_r = -inc_r;
-      }
-
-      for (unsigned idx = 0 ; idx < dim_len ; idx += 1) {
-	    if (dim + 1 == ndims)
-		  draw_array_copy_elem(dst, idx_l, src, idx_r);
-	    else
-		  draw_array_copy_dim(dst, src, ndims, stride, dim + 1,
-		                      idx_l, idx_r);
-	    idx_l = (unsigned)((int)idx_l + inc_l);
-	    idx_r = (unsigned)((int)idx_r + inc_r);
-      }
-}
-
 int draw_array_copy(ivl_signal_t dst, ivl_expr_t rval)
 {
       ivl_signal_t src = ivl_expr_signal(rval);
@@ -803,32 +810,47 @@ int draw_array_copy(ivl_signal_t dst, ivl_expr_t rval)
       switch (ivl_signal_data_type(dst)) {
 	  case IVL_VT_BOOL:
 	  case IVL_VT_LOGIC:
+	    for (unsigned idx = 0 ; idx < count ; idx += 1) {
+		  fprintf(vvp_out, "    %%ix/load 3, %u, 0;\n",
+			  array_copy_src_word(dst, src, idx));
+		  fprintf(vvp_out, "    %%flag_set/imm 4, 0;\n");
+		  fprintf(vvp_out, "    %%load/vec4a v%p, 3;\n", src);
+		  if (ivl_signal_data_type(dst) == IVL_VT_BOOL &&
+		      ivl_signal_data_type(src) != IVL_VT_BOOL)
+			fprintf(vvp_out, "    %%cast2;\n");
+		  fprintf(vvp_out, "    %%ix/load 3, %u, 0;\n", idx);
+		  fprintf(vvp_out, "    %%flag_set/imm 4, 0;\n");
+		  fprintf(vvp_out, "    %%store/vec4a v%p, 3, 0;\n", dst);
+	    }
+	    return 0;
 	  case IVL_VT_REAL:
+	    for (unsigned idx = 0 ; idx < count ; idx += 1) {
+		  fprintf(vvp_out, "    %%ix/load 3, %u, 0;\n",
+			  array_copy_src_word(dst, src, idx));
+		  fprintf(vvp_out, "    %%flag_set/imm 4, 0;\n");
+		  fprintf(vvp_out, "    %%load/ar v%p, 3;\n", src);
+		  fprintf(vvp_out, "    %%ix/load 3, %u, 0;\n", idx);
+		  fprintf(vvp_out, "    %%flag_set/imm 4, 0;\n");
+		  fprintf(vvp_out, "    %%store/reala v%p, 3;\n", dst);
+	    }
+	    return 0;
 	  case IVL_VT_STRING:
-	    break;
+	    for (unsigned idx = 0 ; idx < count ; idx += 1) {
+		  fprintf(vvp_out, "    %%ix/load 3, %u, 0;\n",
+			  array_copy_src_word(dst, src, idx));
+		  fprintf(vvp_out, "    %%flag_set/imm 4, 0;\n");
+		  fprintf(vvp_out, "    %%load/stra v%p, 3;\n", src);
+		  fprintf(vvp_out, "    %%ix/load 3, %u, 0;\n", idx);
+		  fprintf(vvp_out, "    %%flag_set/imm 4, 0;\n");
+		  fprintf(vvp_out, "    %%store/stra v%p, 3;\n", dst);
+	    }
+	    return 0;
 	  default:
 	    fprintf(stderr, "%s:%u: sorry: copying an unpacked array of this "
 		    "element type is not supported.\n",
 		    ivl_expr_file(rval), ivl_expr_lineno(rval));
 	    return 1;
       }
-
-      unsigned ndims = ivl_signal_dimensions(dst);
-      assert(ndims > 0 && ndims == ivl_signal_dimensions(src));
-
-      unsigned*stride = calloc(ndims, sizeof(unsigned));
-      stride[ndims - 1] = 1;
-      for (unsigned d = ndims - 1 ; d > 0 ; d -= 1) {
-	    int msb = ivl_signal_unpacked_msb(dst, d);
-	    int lsb = ivl_signal_unpacked_lsb(dst, d);
-	    unsigned len = (msb >= lsb) ? (unsigned)(msb - lsb + 1)
-	                                : (unsigned)(lsb - msb + 1);
-	    stride[d - 1] = stride[d] * len;
-      }
-
-      draw_array_copy_dim(dst, src, ndims, stride, 0, 0, 0);
-      free(stride);
-      return 0;
 }
 
 static int show_stmt_assign_vector(ivl_statement_t net)
@@ -896,7 +918,8 @@ enum real_lval_type_e {
       REAL_MEMORY_WORD_STATIC,
       REAL_MEMORY_WORD_DYNAMIC,
       REAL_DYNAMIC_ARRAY_WORD,
-      REAL_PROPERTY
+      REAL_PROPERTY,
+      REAL_PROPERTY_ELEMENT
 };
 
 struct real_lval_info {
@@ -916,6 +939,8 @@ struct real_lval_info {
 		  int word_idx_reg;
 		    /* Stored x/non-x flag */
 		  unsigned x_flag;
+		    /* Queue/dynamic-array property type, for elements. */
+		  ivl_type_t prop_type;
 	    } memory_word_dynamic;
       } u_;
 };
@@ -927,8 +952,26 @@ static void get_real_from_lval(ivl_lval_t lval, struct real_lval_info*slice)
       unsigned long use_word = 0;
 
       if (ivl_lval_property_idx(lval) >= 0) {
+	    ivl_type_t sig_type = draw_lval_expr(lval);
+	    ivl_type_t prop_type = ivl_type_prop_type(sig_type,
+						      ivl_lval_property_idx(lval));
+	    if (word_ix && prop_type &&
+		(ivl_type_base(prop_type) == IVL_VT_QUEUE ||
+		 ivl_type_base(prop_type) == IVL_VT_DARRAY)) {
+		  slice->type = REAL_PROPERTY_ELEMENT;
+		  slice->u_.memory_word_dynamic.prop_type = prop_type;
+		  int index = allocate_word();
+		  unsigned flag = allocate_flag();
+		  slice->u_.memory_word_dynamic.word_idx_reg = index;
+		  slice->u_.memory_word_dynamic.x_flag = flag;
+		  draw_eval_expr_into_integer(word_ix, index);
+		  fprintf(vvp_out, "    %%flag_mov %u, 4;\n", flag);
+		  fprintf(vvp_out, "    %%ix/mov 3, %d;\n", index);
+		  fprintf(vvp_out, "    %%load/prop/dar/r %d;\n",
+			  ivl_lval_property_idx(lval));
+		  return;
+	    }
 	    slice->type = REAL_PROPERTY;
-	    draw_lval_expr(lval);
 	    fprintf(vvp_out, "    %%prop/r %d;\n", ivl_lval_property_idx(lval));
 	    return;
       }
@@ -1018,6 +1061,16 @@ static void store_to_dynamic_array(ivl_signal_t sig, const char*suffix)
 
 static void put_real_to_lval(ivl_lval_t lval, struct real_lval_info*slice)
 {
+      if (slice->type == REAL_PROPERTY_ELEMENT) {
+	    store_prop_darray_elem(lval, slice->u_.memory_word_dynamic.prop_type,
+				   "r", 0,
+				   slice->u_.memory_word_dynamic.word_idx_reg,
+				   slice->u_.memory_word_dynamic.x_flag);
+	    clr_word(slice->u_.memory_word_dynamic.word_idx_reg);
+	    clr_flag(slice->u_.memory_word_dynamic.x_flag);
+	    return;
+      }
+
       if (slice->type == REAL_PROPERTY) {
 	    fprintf(vvp_out, "    %%store/prop/r %d;\n",
 		    ivl_lval_property_idx(lval));

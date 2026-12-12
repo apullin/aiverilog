@@ -411,6 +411,12 @@ class vvp_vector4_t {
     private:
 	// Number of vvp_bit4_t bits that can be shoved into a word.
       enum { BITS_PER_WORD = 8*sizeof(unsigned long) };
+	// Number of words needed to hold the given number of bits. The
+	// bit count comes from the compiled design, so it can be close
+	// enough to UINT_MAX that rounding up by adding BITS_PER_WORD-1
+	// would wrap around to a count that is much too small.
+      static unsigned words_for_bits_(unsigned nbits)
+      { return nbits/BITS_PER_WORD + ((nbits%BITS_PER_WORD) ? 1 : 0); }
 	// The double value constructor requires that WORD_0_BBITS
 	// and WORD_1_BBITS have the same value!
 #if SIZEOF_UNSIGNED_LONG == 8
@@ -565,7 +571,7 @@ inline void vvp_vector4_t::allocate_words_(unsigned long inita,
                                            unsigned long initb)
 {
       if (size_ > BITS_PER_WORD) {
-	    unsigned cnt = (std::size_t(size_) + BITS_PER_WORD - 1) / BITS_PER_WORD;
+	    unsigned cnt = words_for_bits_(size_);
 	    abits_ptr_ = alloc_block_(cnt);
 	    bbits_ptr_ = abits_ptr_ + cnt;
 	    for (unsigned idx = 0 ; idx < cnt ; idx += 1)
@@ -1058,6 +1064,9 @@ class vvp_vector2_t {
 
     private:
       enum { BITS_PER_WORD = 8 * sizeof(unsigned long) };
+	// See vvp_vector4_t::words_for_bits_ above.
+      static unsigned words_for_bits_(unsigned nbits)
+      { return nbits/BITS_PER_WORD + ((nbits%BITS_PER_WORD) ? 1 : 0); }
       unsigned long*vec_;
       unsigned wid_;
 
@@ -1079,6 +1088,8 @@ extern vvp_vector2_t operator / (const vvp_vector2_t&, const vvp_vector2_t&);
 extern vvp_vector2_t operator % (const vvp_vector2_t&, const vvp_vector2_t&);
 
 vvp_vector2_t pow(const vvp_vector2_t&, vvp_vector2_t&);
+extern vvp_vector4_t pow_negative_exponent(const vvp_vector2_t&base,
+                                           bool odd_exponent, unsigned wid);
 extern vvp_vector4_t vector2_to_vector4(const vvp_vector2_t&, unsigned wid);
 
 /* A c4string is of the form C4<...> where ... are bits. */

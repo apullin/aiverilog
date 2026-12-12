@@ -429,7 +429,7 @@ void vvp_arith_mult::recv_vec4(vvp_net_ptr_t ptr, const vvp_vector4_t&bit,
 {
       dispatch_operand_(ptr, bit);
 
-      if (wid_ > 8 * sizeof(int64_t)) {
+      if (wid_ > 8 * sizeof(uint64_t)) {
 	    wide_(ptr);
 	    return ;
       }
@@ -488,24 +488,10 @@ void vvp_arith_pow::recv_vec4(vvp_net_ptr_t ptr, const vvp_vector4_t&bit,
 	    return;
       }
 
-	// Is the exponent negative? If so, table 5-6 in IEEE1364-2005
+	// Is the exponent negative? If so, table 11-4 in IEEE1800-2023
 	// defines what value is returned.
       if (signed_flag_ && b2.value(b2.size()-1)) {
-	    int a_val;
-	    double r_val = 0.0;
-	    if (vector2_to_value(a2, a_val, true)) {
-		  if (a_val == 0) {
-			ptr.ptr()->send_vec4(x_val_, 0);
-			return;
-		  }
-		  if (a_val == 1) {
-			r_val = 1.0;
-		  }
-		  if (a_val == -1) {
-			r_val = b2.value(0) ? -1.0 : 1.0;
-		  }
-	    }
-	    ptr.ptr()->send_vec4(vvp_vector4_t(wid_, r_val), 0);
+	    ptr.ptr()->send_vec4(pow_negative_exponent(a2, b2.value(0), wid_), 0);
 	    return;
       }
 
@@ -655,12 +641,7 @@ vvp_cmp_eqx::vvp_cmp_eqx(unsigned wid)
 {
 }
 
-/*
- * Compare Vector a and Vector b. If in any bit position the a and b
- * bits are known and different, then the result is 0. Otherwise, if
- * there are X/Z bits anywhere in A or B, the result is X. Finally,
- * the result is 1.
- */
+// For casex, X and Z bits in either operand are wildcards.
 void vvp_cmp_eqx::recv_vec4(vvp_net_ptr_t ptr, const vvp_vector4_t&bit,
                            vvp_context_t)
 {
@@ -679,11 +660,7 @@ void vvp_cmp_eqx::recv_vec4(vvp_net_ptr_t ptr, const vvp_vector4_t&bit,
 	    vvp_bit4_t a = op_a_.value(idx);
 	    vvp_bit4_t b = op_b_.value(idx);
 
-	    if (b == BIT4_X)
-		  continue;
-	    if (b == BIT4_Z)
-		  continue;
-	    if (a != b) {
+	    if (a != b && !bit4_is_xz(a) && !bit4_is_xz(b)) {
 		  res.set_bit(0, BIT4_0);
 		  break;
 	    }
@@ -698,6 +675,7 @@ vvp_cmp_eqz::vvp_cmp_eqz(unsigned wid)
 {
 }
 
+// For casez, Z bits in either operand are wildcards.
 void vvp_cmp_eqz::recv_vec4(vvp_net_ptr_t ptr, const vvp_vector4_t&bit,
                            vvp_context_t)
 {
@@ -716,9 +694,7 @@ void vvp_cmp_eqz::recv_vec4(vvp_net_ptr_t ptr, const vvp_vector4_t&bit,
 	    vvp_bit4_t a = op_a_.value(idx);
 	    vvp_bit4_t b = op_b_.value(idx);
 
-	    if (b == BIT4_Z)
-		  continue;
-	    if (a != b) {
+	    if (a != b && a != BIT4_Z && b != BIT4_Z) {
 		  res.set_bit(0, BIT4_0);
 		  break;
 	    }
