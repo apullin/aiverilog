@@ -110,6 +110,7 @@ class vvp_darray_vec2 : public vvp_darray {
       size_t get_size(void) const override;
       void reverse_elems(void) override;
       void sort_elems(bool ascending) override;
+      void sort_elems_signed(bool ascending) override;
       void shuffle_elems(void) override;
       void set_word(unsigned adr, const vvp_vector4_t&value) override;
       void get_word(unsigned adr, vvp_vector4_t&value) override;

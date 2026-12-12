@@ -150,6 +150,16 @@ static bool vec4_lt_signed(const vvp_vector4_t&a, const vvp_vector4_t&b)
       return gt == BIT4_1;
 }
 
+static bool vec2_lt_signed(const vvp_vector2_t&a, const vvp_vector2_t&b,
+                           unsigned wid)
+{
+      if (wid == 0) return false;
+      int sa = a.value(wid - 1);
+      int sb = b.value(wid - 1);
+      if (sa != sb) return sa > sb;
+      return a < b;
+}
+
 } // namespace
 
 void compile_darray_port(char*label, char*name, char*addr, char*type)
@@ -474,6 +484,22 @@ void vvp_darray_vec2::sort_elems(bool ascending)
 	    std::sort(array_.begin(), array_.end(),
 		      [](const vvp_vector2_t&a, const vvp_vector2_t&b) {
 			    return b < a;
+		      });
+      }
+}
+
+void vvp_darray_vec2::sort_elems_signed(bool ascending)
+{
+      unsigned wid = word_wid_;
+      if (ascending) {
+	    std::sort(array_.begin(), array_.end(),
+		      [wid](const vvp_vector2_t&a, const vvp_vector2_t&b) {
+			    return vec2_lt_signed(a, b, wid);
+		      });
+      } else {
+	    std::sort(array_.begin(), array_.end(),
+		      [wid](const vvp_vector2_t&a, const vvp_vector2_t&b) {
+			    return vec2_lt_signed(b, a, wid);
 		      });
       }
 }
