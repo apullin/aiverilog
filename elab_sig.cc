@@ -863,11 +863,13 @@ void PTaskFunc::elaborate_sig_ports_(Design*des, NetScope*scope,
 	      // that expression here.
 	    if (ports_->at(idx).defe != 0) {
 		  if (tmp->port_type() == NetNet::PINPUT) {
-			if (tmp->net_type()) {
-			      tmp_def = elaborate_rval_expr(des, scope,
-			                                    tmp->net_type(),
-			                                    ports_->at(idx).defe,
-			                                    scope->need_const_func());
+			  // Elaborate a class port default in the context of
+			  // the class type.
+			if (tmp->data_type() == IVL_VT_CLASS) {
+			      tmp_def = elab_and_eval(des, scope,
+			                              ports_->at(idx).defe,
+			                              tmp->net_type(),
+			                              scope->need_const_func());
 			} else {
 			      tmp_def = elab_and_eval(des, scope,
 			                              ports_->at(idx).defe,
